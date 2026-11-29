@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.8 - 2026-11-29
+
+- Preserve chapter-specific stylesheets and their relative image and font URLs. Share identical normalized stylesheets across chapters.
+- Recover space from decorations on missing images before retrying required illustrations.
+- Enter maintenance.
+
 ## v0.4.7 - 2026-11-28
 
 - Reclaim space from unused resources before retrying budget-limited downloads. Reevaluate a previously mismatched resource when a later chapter uses its actual type.

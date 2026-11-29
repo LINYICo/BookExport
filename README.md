@@ -2,6 +2,10 @@
 
 BookExport downloads WeRead books as EPUB files with chapters, a table of contents, and available illustrations. It uses your signed-in WeRead session and packages files locally.
 
+## Maintenance
+
+BookExport is in maintenance. Updates address reproducible defects, security issues, WeRead API changes, Chromium updates, and dependency upgrades.
+
 ## Install
 
 1. Download and extract the BookExport ZIP from [GitHub Releases](https://github.com/LINYICo/BookExport/releases).

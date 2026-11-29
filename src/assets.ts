@@ -231,7 +231,19 @@ export function createAssetQueue(
             signal.throwIfAborted();
             const before = retained;
             discardUnused(used);
-            if (retained === before) return;
+            const released = new Map<Job, { href: string; mediaType: string }>();
+            if (retained === before) {
+                // A missing image removes its inline styles. If those dependencies
+                // alone prevent recovery, evict them and recheck after the retry.
+                const actual = new Set<string>();
+                await scan(path, (href) => actual.add(href));
+                for (const job of jobs.values()) {
+                    if (job.asset && !actual.has('../' + job.asset.href))
+                        released.set(job, { href: job.asset.href, mediaType: job.asset.mediaType });
+                }
+                if (!released.size) return;
+                discardUnused(actual);
+            }
             let retried = false;
             for (const job of jobs.values()) {
                 const limit = Math.min(maxResource, Math.floor((budget - retained) / 2));
@@ -246,6 +258,32 @@ export function createAssetQueue(
                 await download(job, limit);
                 signal.throwIfAborted();
                 retried = true;
+            }
+            if (released.size) {
+                const restored = new Set<string>();
+                await scan(
+                    (value, base, kind) => {
+                        const url = resourceURL(value, base);
+                        const job = url && jobs.get(url);
+                        const previous = job && released.get(job);
+                        if (previous && matchesKind(previous.mediaType, kind))
+                            return '../' + previous.href;
+                        return path(value, base, kind);
+                    },
+                    (href) => restored.add(href),
+                );
+                discardUnused(restored);
+                for (const [job, previous] of released) {
+                    if (!restored.has('../' + previous.href)) continue;
+                    const limit = Math.min(maxResource, Math.floor((budget - retained) / 2));
+                    if (limit === 0) {
+                        job.status = 'limit';
+                        continue;
+                    }
+                    await wait(resourceDelayMs(), signal);
+                    await download(job, limit);
+                    signal.throwIfAborted();
+                }
             }
             if (!retried) return;
         }

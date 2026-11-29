@@ -6,7 +6,7 @@ export function rewriteCss(
     css: string,
     resolve: ResolveResource,
     inline: boolean,
-    use: (path: string) => void,
+    use: (path: string, kind: ResourceKind) => void,
 ) {
     const declarations = (style: CSSStyleDeclaration, font = false) => {
         for (const property of Array.from(style)) {
@@ -93,7 +93,7 @@ export function rewriteCss(
             style.setProperty(property, value, priority);
             if (mappedPaths.size)
                 for (const [, path] of style.getPropertyValue(property).matchAll(urlTokens))
-                    if (path && mappedPaths.has(path)) use(path);
+                    if (path && mappedPaths.has(path)) use(path, fontSources ? 'font' : 'image');
         }
     };
     if (inline) {

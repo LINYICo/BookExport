@@ -364,7 +364,7 @@ test('buildEpub produces an EPUB readable as a standard ZIP archive', async () =
                 source: '<p>Second chapter text</p><p>[Illustration: Figure A]</p>',
             },
         ],
-        css: 'p{margin:0}',
+        stylesheets: ['p{margin:0}'],
         now: 1756500000000,
     });
 
@@ -416,7 +416,7 @@ test('buildEpub supplies a fallback stylesheet', async () => {
         title: 'Book',
         author: '',
         chapters: [{ title: 'Chapter', source: '<p>x</p>' }],
-        css: '',
+        stylesheets: [],
         now: 1756500000000,
     });
     const entries = readZipEntries(new Uint8Array(await archive.arrayBuffer()));
@@ -429,7 +429,7 @@ test('buildEpub omits the creator when the author is missing or blank', async ()
             title: 'Book',
             author,
             chapters: [{ title: 'Chapter', source: '<p>x</p>' }],
-            css: '',
+            stylesheets: [],
             now: 1756500000000,
         });
         const opf = readZipEntries(new Uint8Array(await archive.arrayBuffer()))
@@ -453,7 +453,7 @@ test('buildEpub stores images without compression and lists them in the manifest
                 source: '<p>x</p><div class="bodyPic"><img src="../images/pic.png" alt="Sample"/></div>',
             },
         ],
-        css: '',
+        stylesheets: [],
     });
     const entries = readZipEntries(new Uint8Array(await archive.arrayBuffer()));
     assert.ok([...entries.keys()].includes('OEBPS/images/pic.png'), 'the image entry exists');

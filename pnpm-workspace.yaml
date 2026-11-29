@@ -1,3 +1,0 @@
-# Use the latest Chrome declarations, published within pnpm's default age window.
-minimumReleaseAgeExclude:
-    - '@types/chrome@0.3.9'

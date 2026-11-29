@@ -135,9 +135,9 @@ export function createEbookExport({
             let serializer: XMLSerializer | undefined;
             const parentIndices = new Map<string, number>();
             let retainedText = 0;
-            let css = '';
-            let stylesheetMissing = false;
-            let cssBase = readerUrl;
+            const stylesheetIndices = new Map<string, number>();
+            const chapterStyles: (number | undefined)[] = [];
+            let fallbackStyle: number | undefined;
             total = catalog.length;
             update({ stage: 'chapters', message: 'Downloading chapters' });
             for (const chapter of catalog) {
@@ -183,19 +183,35 @@ export function createEbookExport({
                     chapterResources(body, parsed.embeddedCss, resolve, use),
                 );
                 await queue.add(references, parsed.base);
-                if (!css) {
-                    const style = await client.css(book, chapter);
-                    if (style.status !== 'ok') stylesheetMissing = true;
-                    else if (style.css) {
-                        css = style.css;
-                        stylesheetMissing = false;
-                    }
-                    cssBase = parsed.base;
-                    const styles = discoverResources(cssBase, (resolve, use) =>
-                        rewriteCss(css, resolve, false, use),
-                    );
-                    await queue.add(styles, cssBase);
+                const style = await client.css(book, chapter);
+                if (style.status !== 'ok') {
+                    chapterStyles.push(undefined);
+                    continue;
                 }
+                // Normalize against this chapter before sharing a stylesheet. Identical
+                // relative URLs can identify different resources in different chapters.
+                const styleReferences: ResourceReference[] = [];
+                const css = rewriteCss(
+                    style.css,
+                    (value, kind) => {
+                        const url = resourceURL(value, parsed.base);
+                        if (!url) styleReferences.push({ value, kind });
+                        return url;
+                    },
+                    false,
+                    (value, kind) => styleReferences.push({ value, kind }),
+                );
+                await queue.add(styleReferences, parsed.base);
+                let index = stylesheetIndices.get(css);
+                if (index === undefined) {
+                    retainedText += css.length * 2;
+                    if (retainedText > 96 * 1024 * 1024)
+                        throw new ExportError('The book text exceeds the export size limit.');
+                    index = stylesheetIndices.size;
+                    stylesheetIndices.set(css, index);
+                }
+                chapterStyles.push(index);
+                if (css) fallbackStyle ??= index;
             }
 
             await scheduler.yield();
@@ -225,7 +241,8 @@ export function createEbookExport({
                     );
                     if (index % 16 === 0) await scheduler.yield();
                 }
-                rewriteCss(css, (value, kind) => resolve(value, cssBase, kind), false, use);
+                for (const css of stylesheetIndices.keys())
+                    rewriteCss(css, (value, kind) => resolve(value, readerUrl, kind), false, use);
             });
             update({ stage: 'packaging', message: 'Packaging EPUB…' });
             const outputSerializer = serializer ?? new XMLSerializer();
@@ -256,6 +273,7 @@ export function createEbookExport({
                 completed.push({
                     title: chapter.title,
                     source,
+                    stylesheet: chapterStyles[index] ?? fallbackStyle ?? 0,
                     properties: chapter.properties,
                     embeddedCss,
                     attributes,
@@ -267,7 +285,12 @@ export function createEbookExport({
                 chapter.markup = '';
                 if (index % 16 === 0) await scheduler.yield();
             }
-            css = rewriteCss(css, (value, kind) => queue.path(value, cssBase, kind), false, use);
+            const stylesheets = Array.from(stylesheetIndices.keys(), (css) =>
+                rewriteCss(css, (value, kind) => queue.path(value, readerUrl, kind), false, use),
+            );
+            const stylesheetMissing =
+                chapterStyles.includes(undefined) &&
+                (fallbackStyle === undefined || stylesheetIndices.size > 1);
             const { assets, unavailable, omitted } = queue.result(usedPaths);
             queue.discardUnused(usedPaths);
             const chapterLanguages = new Set(
@@ -283,7 +306,7 @@ export function createEbookExport({
                 title: book.title,
                 author: book.author,
                 language,
-                css,
+                stylesheets,
                 signal,
                 assets,
                 now: Date.now(),

@@ -13,6 +13,7 @@ export interface EpubChapter {
     source: string;
     properties?: readonly ('svg' | 'mathml')[];
     embeddedCss?: string;
+    stylesheet?: number;
     language?: string;
     attributes?: Record<string, string>;
     hasHeading?: boolean;
@@ -93,7 +94,7 @@ export async function buildEpub({
     author,
     language,
     chapters,
-    css,
+    stylesheets,
     now,
     signal,
     assets = [],
@@ -102,7 +103,7 @@ export async function buildEpub({
     author?: string | undefined;
     language?: string;
     chapters: EpubChapter[];
-    css: string;
+    stylesheets: string[];
     now: number;
     signal?: AbortSignal;
     assets?: EpubAsset[];
@@ -120,6 +121,10 @@ export async function buildEpub({
 <head><meta charset="utf-8"/><title>Table of Contents</title></head>
 <body><nav epub:type="toc" id="toc"><h1>Table of Contents</h1>${toc.nav}</nav></body>
 </html>`;
+    const sheets = (stylesheets.length ? stylesheets : ['']).map((css, index) => ({
+        href: index ? 'styles/weread_' + (index + 1) + '.css' : 'styles/weread.css',
+        css: css || 'body { line-height: 1.6; }\n',
+    }));
     const chapterItems = chapters
         .map((chapter, i) => {
             const properties = chapter.properties?.length
@@ -146,7 +151,7 @@ ${creator ? `<dc:creator>${escapeXml(creator)}</dc:creator>` : ''}
 <manifest>
 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="toc" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
-<item id="style" href="styles/weread.css" media-type="text/css"/>
+${sheets.map(({ href }, index) => `<item id="style_${index}" href="${href}" media-type="text/css"/>`).join('\n')}
 ${chapterItems}
 ${assetItems}
 </manifest>
@@ -173,14 +178,13 @@ ${assetItems}
         yield { name: 'OEBPS/content.opf', data: encoder.encode(opf) };
         yield { name: 'OEBPS/toc.ncx', data: encoder.encode(ncx) };
         yield { name: 'OEBPS/nav.xhtml', data: encoder.encode(nav) };
-        yield {
-            name: 'OEBPS/styles/weread.css',
-            data: encoder.encode(css || 'body { line-height: 1.6; }\n'),
-        };
+        for (const { href, css } of sheets)
+            yield { name: 'OEBPS/' + href, data: encoder.encode(css) };
         for (const { href, data } of assets) yield { name: 'OEBPS/' + href, data, compress: false };
         for (const [i, chapter] of chapters.entries()) {
             signal?.throwIfAborted();
             const source = makeChapterXhtml(chapter.title, chapter.source, chapter.embeddedCss, {
+                stylesheet: sheets[chapter.stylesheet ?? 0]!.href,
                 language: chapter.language ?? lang,
                 ...(chapter.attributes ? { attributes: chapter.attributes } : {}),
                 ...(chapter.hasHeading !== undefined ? { hasHeading: chapter.hasHeading } : {}),

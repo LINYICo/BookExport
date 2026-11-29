@@ -390,3 +390,53 @@ for (const settled of [false, true]) {
         assert.equal(queue.result().missingReferences, 1);
     });
 }
+
+test('a decoration on an oversized image cannot crowd out a required illustration', async (t) => {
+    const queue = createAssetQueue(
+        async (url, limit) => {
+            if (url.endsWith('/oversized') || limit < png.length) return { status: 'limit' };
+            return { status: 'downloaded', data: png };
+        },
+        t.signal,
+        () => 0,
+        { budget: 20, maxResource: 8 },
+    );
+    await queue.add(['decoration', 'oversized', 'illustration'], base);
+    await queue.drain();
+    await queue.recoverBudget((resolve, use) => {
+        const image = resolve('oversized', base);
+        if (image) {
+            use(image);
+            const decoration = resolve('decoration', base);
+            if (decoration) use(decoration);
+        }
+        const illustration = resolve('illustration', base);
+        if (illustration) use(illustration);
+    });
+    assert.equal(queue.path('illustration', base), '../images/image_3.png');
+});
+
+test('restoring a budget-limited image restores its own decoration', async (t) => {
+    const large = new Uint8Array(13);
+    large.set(png);
+    const queue = createAssetQueue(
+        async (url, limit) => {
+            const data = url.endsWith('/image') ? large : png;
+            return data.length > limit ? { status: 'limit' } : { status: 'downloaded', data };
+        },
+        t.signal,
+        () => 0,
+        { budget: 32, maxResource: 16 },
+    );
+    await queue.add(['decoration', 'image'], base);
+    await queue.drain();
+    await queue.recoverBudget((resolve, use) => {
+        const image = resolve('image', base);
+        if (!image) return;
+        use(image);
+        const decoration = resolve('decoration', base);
+        if (decoration) use(decoration);
+    });
+    assert.equal(queue.path('image', base), '../images/image_2.png');
+    assert.equal(queue.path('decoration', base), '../images/image_1.png');
+});

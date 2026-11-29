@@ -256,6 +256,7 @@ export function makeChapterXhtml(
         language?: string;
         attributes?: Readonly<Record<string, string>>;
         hasHeading?: boolean;
+        stylesheet?: string;
     } = {},
 ) {
     const language = languageTag(options.language) ?? 'und';
@@ -268,6 +269,6 @@ export function makeChapterXhtml(
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${language}" xml:lang="${language}">
 <head><meta charset="utf-8"/><title>${escapeXml(title)}</title>
-<link rel="stylesheet" type="text/css" href="../styles/weread.css"/>${css ? '<style>' + escapeXml(css) + '</style>' : ''}</head>
+<link rel="stylesheet" type="text/css" href="../${escapeXml(options.stylesheet ?? 'styles/weread.css')}"/>${css ? '<style>' + escapeXml(css) + '</style>' : ''}</head>
 <body${attributes}>${heading}${source}</body></html>`;
 }

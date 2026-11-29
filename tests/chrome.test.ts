@@ -353,7 +353,9 @@ try {
         const styleResponse =
             (stress && !benchmark) || (!metricsRun && chapterId === wereadE('1'))
                 ? 'x'.repeat(33)
-                : style;
+                : !metricsRun && chapterId === wereadE('3')
+                  ? encodeShards('.illustrations {text-align: center}', 1)[0]
+                  : style;
         const shard = api === 'e_2' ? styleResponse : encoded[paths.indexOf(api)];
         const body = url.pathname.startsWith('/web/reader/')
             ? '<title>Fixture Book - Fixture Author - \u5fae\u4fe1\u8bfb\u4e66</title><script>window.__INITIAL_STATE__={"reader":{"bookInfo":{"bookId":"42","title":"Fixture Book","language":"en-US"},"psvts":"test"}};(function(){});</script>'
@@ -977,7 +979,7 @@ try {
                 '.resource-warning',
                 'function() { return this.hidden ? "" : this.textContent; }',
             ),
-            '6 resources unavailable. Some unsupported resource references were removed.',
+            'The book stylesheet could not be loaded. 6 resources unavailable. Some unsupported resource references were removed.',
         );
         console.log(
             'The popup has the new width and bundled font, and retry restores a successful export.',
@@ -1065,6 +1067,13 @@ try {
             illustration,
             /<img[^>]+alt="Chapter illustration"[^>]+src="\.\.\/images\/image_1\.png"/,
         );
+        const sheet = illustration.match(/href="\.\.\/styles\/([^"]+\.css)"/)?.[1];
+        assert.ok(sheet);
+        const chapterCss = execFileSync('unzip', ['-p', file, 'OEBPS/styles/' + sheet], {
+            encoding: 'utf8',
+        });
+        assert.match(chapterCss, /\.illustrations\s*\{[^}]*text-align: center/);
+        assert.doesNotMatch(chapterCss, /\.responsive/);
         assert.doesNotMatch(illustration, /xmlns=""/);
         const opf = execFileSync('unzip', ['-p', file, 'OEBPS/content.opf'], { encoding: 'utf8' });
         assert.ok(opf.includes('properties="svg mathml"'));
