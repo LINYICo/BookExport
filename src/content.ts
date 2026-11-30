@@ -1,5 +1,5 @@
 import { createEbookExport } from './export.ts';
-import { fetchResource } from './safari/messaging.ts';
+import { fetchResource, transferOverhead } from './safari/messaging.ts';
 import { createDownloadPanel } from './ui/panel.ts';
 
 const readerKey = () => location.pathname + location.search;
@@ -29,6 +29,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
             const task = createEbookExport({
                 win: window,
                 fetchAsset: fetchResource,
+                resourceTransferOverhead: transferOverhead,
                 onStateChange: () => {
                     if (exporter === task) publish();
                 },
@@ -41,12 +42,19 @@ browser.runtime.onMessage.addListener((message, sender) => {
     publish();
 });
 
-window.navigation.addEventListener('currententrychange', () => {
-    if (readerPath === readerKey()) return;
+function resetReader() {
     panel?.close();
     const previous = exporter;
     readerPath = readerKey();
     exporter = undefined;
     if (previous?.viewState().running) previous.toggle();
     publish();
-});
+}
+
+function syncReader() {
+    if (readerPath !== readerKey()) resetReader();
+}
+
+window.navigation.addEventListener('currententrychange', syncReader);
+window.addEventListener('pagehide', resetReader);
+window.addEventListener('pageshow', syncReader);

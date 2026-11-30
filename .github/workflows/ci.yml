@@ -4,6 +4,11 @@ on:
     push:
         branches: [main]
     pull_request:
+    workflow_dispatch:
+
+concurrency:
+    group: ci-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
 
 permissions:
     contents: read
@@ -28,6 +33,7 @@ jobs:
               with:
                   version: latest
             - name: Install locked dependencies
+              id: dependencies
               run: pnpm install --frozen-lockfile
             - name: Verify toolchain
               run: |
@@ -36,7 +42,22 @@ jobs:
                   pnpm --version
                   epubcheck --version
                   jq --version
-            - name: Check source and EPUB fixtures
-              run: pnpm check
+            - name: Check formatting
+              if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+              run: pnpm format:check
+            - name: Lint
+              if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+              run: pnpm lint
+            - name: Typecheck
+              if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+              run: pnpm typecheck
+            - name: Test protocol, resources, and EPUB
+              if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+              run: pnpm test
+            - name: Build Safari extension
+              id: build
+              if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+              run: pnpm build
             - name: Verify release ZIP
+              if: ${{ !cancelled() && steps.build.outcome == 'success' }}
               run: node scripts/release.ts

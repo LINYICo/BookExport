@@ -1,27 +1,20 @@
 import type { BuildOptions } from 'rolldown';
 
-export default [
-    {
-        input: 'src/content.ts',
+export const safariTarget = 'safari27';
+
+function entry(name: 'content' | 'background', format: 'iife' | 'es'): BuildOptions {
+    return {
+        input: 'src/' + name + '.ts',
         platform: 'browser',
-        transform: { target: 'safari27' },
+        transform: { target: safariTarget },
         moduleTypes: { '.css': 'text' },
         output: {
-            file: 'extension/content.js',
-            format: 'iife',
+            file: 'extension/' + name + '.js',
+            format,
             minify: process.argv.includes('--release'),
             sourcemap: process.argv.includes('--watch'),
         },
-    },
-    {
-        input: 'src/background.ts',
-        platform: 'browser',
-        transform: { target: 'safari27' },
-        output: {
-            file: 'extension/background.js',
-            format: 'es',
-            minify: process.argv.includes('--release'),
-            sourcemap: process.argv.includes('--watch'),
-        },
-    },
-] satisfies BuildOptions[];
+    };
+}
+
+export default [entry('content', 'iife'), entry('background', 'es')];

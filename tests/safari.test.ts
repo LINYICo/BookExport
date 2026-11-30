@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'rolldown';
+import { safariTarget } from '../rolldown.config.ts';
 
 async function command<T>(path: string, method = 'POST', body?: object) {
     const response = await fetch('http://127.0.0.1:4444' + path, {
@@ -24,7 +25,7 @@ const bundle = join(workspace.path, 'fixture.js');
 await build({
     input: 'tests/fixtures/safari.ts',
     platform: 'browser',
-    transform: { target: 'safari27' },
+    transform: { target: safariTarget },
     output: { file: bundle, format: 'es' },
 });
 const code = await readFile(bundle);

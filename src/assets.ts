@@ -31,7 +31,12 @@ export function createAssetQueue(
     fetchAsset: FetchAsset,
     signal: AbortSignal,
     resourceDelayMs: () => number,
-    { concurrency = 4, budget = defaultBudget, maxResource = resourceLimit } = {},
+    {
+        concurrency = 4,
+        budget = defaultBudget,
+        maxResource = resourceLimit,
+        transferOverhead = 0,
+    } = {},
 ) {
     const jobs = new Map<string, Job>();
     const pending: Job[] = [];
@@ -46,11 +51,15 @@ export function createAssetQueue(
     const noMoreRequests = new AbortController();
     const pacing = AbortSignal.any([signal, noMoreRequests.signal]);
 
+    function allowance(free: number) {
+        return Math.max(0, Math.min(maxResource, Math.floor((free - transferOverhead) / 2)));
+    }
+
     function pump() {
         if (signal.aborted) return;
         while (active.size < concurrency && pending.length) {
             const free = budget - retained - reserved;
-            const limit = Math.min(maxResource, Math.floor(free / 2));
+            const limit = allowance(free);
             if (limit < maxResource && reserved > 0) return;
             const job = pending.shift();
             if (!job) return;
@@ -69,8 +78,8 @@ export function createAssetQueue(
     }
 
     async function download(job: Job, limit: number) {
-        // Reserve both the response chunks and the outgoing contiguous buffer.
-        const reservation = limit * 2;
+        // Reserve two binary buffers plus temporary transport allocations.
+        const reservation = limit * 2 + transferOverhead;
         reserved += reservation;
         delete job.limitedAt;
         try {
@@ -246,7 +255,7 @@ export function createAssetQueue(
             }
             let retried = false;
             for (const job of jobs.values()) {
-                const limit = Math.min(maxResource, Math.floor((budget - retained) / 2));
+                const limit = allowance(budget - retained);
                 if (
                     job.status !== 'limit' ||
                     job.limitedAt === undefined ||
@@ -275,7 +284,7 @@ export function createAssetQueue(
                 discardUnused(restored);
                 for (const [job, previous] of released) {
                     if (!restored.has('../' + previous.href)) continue;
-                    const limit = Math.min(maxResource, Math.floor((budget - retained) / 2));
+                    const limit = allowance(budget - retained);
                     if (limit === 0) {
                         job.status = 'limit';
                         continue;

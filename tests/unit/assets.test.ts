@@ -448,3 +448,20 @@ test('An already cancelled read rejects even when the response has no body', asy
         name: 'AbortError',
     });
 });
+
+test('resource reservations include temporary transport memory', async () => {
+    const limits: number[] = [];
+    const queue = createAssetQueue(
+        async (_url, limit) => {
+            limits.push(limit);
+            return limit >= png.length ? { status: 'downloaded', data: png } : { status: 'limit' };
+        },
+        new AbortController().signal,
+        () => 0,
+        { budget: 24, maxResource: 8, transferOverhead: 4 },
+    );
+    await queue.add(['first.png', 'second.png'], base);
+    await queue.drain();
+    assert.deepEqual(limits, [8, 6]);
+    assert.equal(queue.result().assets.length, 1);
+});

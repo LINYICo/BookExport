@@ -9,6 +9,8 @@
 - Use system fonts and remove unused platform-specific assets.
 - Bound stalled resource transfers, decode Base64 chunks in place, and test cancellation and disconnection.
 - Yield during ZIP assembly even when all entries are small; strengthen the Safari fixture and clarify the release requirements.
+- Consolidate port cleanup, validate chunk offsets, account for temporary transfer allocations, and cancel exports on page exit.
+- Simplify build targets and run independent source checks in macOS CI.
 
 ## v0.4.8 - 2026-11-29
 

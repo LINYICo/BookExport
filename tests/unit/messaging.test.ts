@@ -53,10 +53,8 @@ test('Safari JSON ports preserve bytes across chunk boundaries', async () => {
     const [client, server] = ports();
     const data = Uint8Array.from({ length: chunkSize * 2 + 7 }, (_, i) => i % 251);
     serveResource(server, async () => ({ status: 'downloaded', data }));
-    assert.deepEqual(
-        await receiveResource(client, url, data.length, new AbortController().signal),
-        { status: 'downloaded', data },
-    );
+    const result = await receiveResource(client, url, data.length, new AbortController().signal);
+    assert.deepEqual(result, { status: 'downloaded', data });
 });
 
 test('Safari JSON ports preserve resource failures', async () => {
@@ -78,7 +76,7 @@ test('Safari JSON ports reject oversized responses', async () => {
 test('Safari JSON ports reject invalid chunks and disconnect', async () => {
     const [client, server] = ports();
     server.onMessage.addListener((message) => {
-        if (message === 'next') server.postMessage({ chunk: '!!!!' });
+        if (message === 'next') server.postMessage({ offset: 0, chunk: '!!!!' });
         else server.postMessage({ status: 'downloaded', size: 3 });
     });
     assert.deepEqual(await receiveResource(client, url, 10, new AbortController().signal), {
@@ -131,4 +129,72 @@ test('An already cancelled transfer closes its port without requesting a resourc
         name: 'AbortError',
     });
     assert.equal(requested, false);
+});
+
+test('Safari JSON ports reject repeated or out-of-order chunks', async () => {
+    const [client, server] = ports();
+    const data = new Uint8Array(chunkSize);
+    server.onMessage.addListener((message) => {
+        if (message === 'next') server.postMessage({ offset: 0, chunk: data.toBase64() });
+        else server.postMessage({ status: 'downloaded', size: chunkSize * 2 });
+    });
+    const result = await receiveResource(client, url, chunkSize * 2, new AbortController().signal);
+    assert.deepEqual(result, { status: 'unavailable' });
+});
+
+test('Cancelling between chunks stops further transfer', async () => {
+    const [client, server] = ports();
+    const controller = new AbortController();
+    const data = new Uint8Array(chunkSize);
+    let requests = 0;
+    server.onMessage.addListener((message) => {
+        if (message !== 'next') {
+            server.postMessage({ status: 'downloaded', size: chunkSize * 2 });
+            return;
+        }
+        if (++requests === 1) server.postMessage({ offset: 0, chunk: data.toBase64() });
+        else controller.abort();
+    });
+    await assert.rejects(receiveResource(client, url, chunkSize * 2, controller.signal), {
+        name: 'AbortError',
+    });
+    assert.equal(requests, 2);
+});
+
+test('Stalled resource transfers time out and abort the background request', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const [client, server] = ports();
+    let backgroundSignal: AbortSignal | undefined;
+    serveResource(server, async (_url, _limit, signal) => {
+        backgroundSignal = signal;
+        return new Promise((resolve) =>
+            signal.addEventListener('abort', () => resolve({ status: 'cancelled' }), { once: true }),
+        );
+    });
+    const pending = receiveResource(client, url, 100, new AbortController().signal);
+    await Promise.resolve();
+    t.mock.timers.tick(30000);
+    assert.deepEqual(await pending, { status: 'timeout' });
+    assert.equal(backgroundSignal?.aborted, true);
+});
+
+test('Concurrent transfers remain isolated when another port disconnects', async () => {
+    const [clientA, serverA] = ports();
+    const [clientB, serverB] = ports();
+    const data = Uint8Array.from({ length: chunkSize + 1 }, (_, i) => i % 251);
+    serveResource(serverA, async () => ({ status: 'downloaded', data }));
+    serveResource(serverB, async () => ({ status: 'downloaded', data }));
+    const signal = new AbortController().signal;
+    const first = receiveResource(clientA, url, data.length, signal);
+    const second = receiveResource(clientB, url, data.length, signal);
+    serverA.disconnect();
+    assert.deepEqual(await first, { status: 'unavailable' });
+    assert.deepEqual(await second, { status: 'downloaded', data });
+});
+
+test('An empty response completes without requesting a chunk', async () => {
+    const [client, server] = ports();
+    serveResource(server, async () => ({ status: 'downloaded', data: new Uint8Array() }));
+    const result = await receiveResource(client, url, 100, new AbortController().signal);
+    assert.deepEqual(result, { status: 'downloaded', data: new Uint8Array() });
 });

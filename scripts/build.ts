@@ -1,19 +1,12 @@
 import { watch as watchFiles } from 'node:fs';
-import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { build, watch } from 'rolldown';
 import config from '../rolldown.config.ts';
 
 const output = 'extension';
-const staticRoot = resolve('public');
-const includeStatic = (path: string) => basename(path) !== '.DS_Store';
 
-await rm(output, { recursive: true, force: true });
-await mkdir(output, { recursive: true });
-await cp(staticRoot, output, { recursive: true, filter: includeStatic });
-await cp('LICENSE', join(output, 'LICENSE'));
-
-async function syncManifest() {
+async function syncStatic() {
     const pkg: { version: string } = JSON.parse(await readFile('package.json', 'utf8'));
     const version = pkg.version;
     if (
@@ -23,45 +16,37 @@ async function syncManifest() {
     ) {
         throw new Error('Invalid extension version in package.json.');
     }
-    const template: object = JSON.parse(await readFile(join(staticRoot, 'manifest.json'), 'utf8'));
-    await writeFile(
-        join(output, 'manifest.json'),
-        JSON.stringify({ ...template, version }, null, 4) + '\n',
-    );
+    const template: object = JSON.parse(await readFile('public/manifest.json', 'utf8'));
+    const icons = join(output, 'icons');
+    await rm(icons, { recursive: true, force: true });
+    await cp('public/icons', icons, {
+        recursive: true,
+        filter: (path) => basename(path) !== '.DS_Store',
+    });
+    await cp('LICENSE', join(output, 'LICENSE'));
+    const manifest = join(output, 'manifest.json');
+    const temporary = manifest + '.tmp';
+    await writeFile(temporary, JSON.stringify({ ...template, version }, null, 4) + '\n');
+    await rename(temporary, manifest);
 }
-await syncManifest();
+
+await rm(output, { recursive: true, force: true });
+await mkdir(output, { recursive: true });
+await syncStatic();
 
 if (process.argv.includes('--watch')) {
     let pending = Promise.resolve();
-    watchFiles(staticRoot, { recursive: true }, (_, name) => {
-        if (!name || !includeStatic(name)) return;
-        const source = resolve(staticRoot, name);
-        const relativePath = relative(staticRoot, source);
-        if (!relativePath || relativePath.startsWith('..')) return;
-        const destination = join(output, relativePath);
+    function scheduleSync() {
         pending = pending
-            .then(async () => {
-                const exists = await stat(source).then(
-                    () => true,
-                    (error: NodeJS.ErrnoException) => {
-                        if (error.code !== 'ENOENT') throw error;
-                        return false;
-                    },
-                );
-                if (exists && relativePath === 'manifest.json') await syncManifest();
-                else if (exists) {
-                    await mkdir(dirname(destination), { recursive: true });
-                    await cp(source, destination, { recursive: true, filter: includeStatic });
-                } else {
-                    await rm(destination, { recursive: true, force: true });
-                }
-            })
-            .catch((error: unknown) => console.error('Could not sync ' + relativePath, error));
+            .then(syncStatic)
+            .catch((error: unknown) => console.error('Could not sync extension files', error));
+    }
+    watchFiles('public', { recursive: true }, (_, name) => {
+        if (name && basename(name) !== '.DS_Store') scheduleSync();
     });
-    watchFiles('package.json', () => {
-        pending = pending
-            .then(syncManifest)
-            .catch((error: unknown) => console.error('Could not update extension version', error));
+    // Watch the directory so atomic replacements of package.json are also detected.
+    watchFiles('.', (_, name) => {
+        if (name === 'package.json' || name === 'LICENSE') scheduleSync();
     });
     const watcher = watch(config);
     watcher.on('event', (event) => {

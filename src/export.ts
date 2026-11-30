@@ -40,6 +40,7 @@ interface Options {
     shardDelayMs?: () => number;
     resourceDelayMs?: () => number;
     resourceConcurrency?: number;
+    resourceTransferOverhead?: number;
     emptyRetryDelaysMs?: number[];
     requestTimeoutMs?: number;
     fetchAsset?: FetchAsset;
@@ -78,6 +79,7 @@ export function createEbookExport({
     shardDelayMs = () => 200 + Math.floor(Math.random() * 200),
     resourceDelayMs = () => 300 + Math.floor(Math.random() * 200),
     resourceConcurrency = 4,
+    resourceTransferOverhead = 0,
     emptyRetryDelaysMs = [3000, 8000],
     requestTimeoutMs = 20000,
     fetchAsset = async () => ({ status: 'unavailable' }),
@@ -119,6 +121,7 @@ export function createEbookExport({
         );
         const queue = createAssetQueue(fetchAsset, signal, resourceDelayMs, {
             concurrency: resourceConcurrency,
+            transferOverhead: resourceTransferOverhead,
         });
         let result: State;
         done = 0;

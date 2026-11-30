@@ -9,19 +9,25 @@ import {
 
 export const resourcePort = 'book-resource';
 export const chunkSize = 256 * 1024;
+// Reserve space for the encoded chunk and transient IPC copies.
+export const transferOverhead = chunkSize * 8;
 const transferTimeout = 30000;
 
-// Request one chunk at a time so neither process queues a complete Base64 copy.
+function disconnect(port: Port) {
+    try {
+        port.disconnect();
+    } catch {
+        // Safari may already have closed the port.
+    }
+}
+
+// Pull one chunk at a time; never queue a complete Base64 copy.
 export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResource) {
     const controller = new AbortController();
     let started = false;
     let bytes: Uint8Array<ArrayBuffer> | undefined;
     let offset = 0;
-
-    const deadline = setTimeout(() => {
-        stop();
-        port.disconnect();
-    }, transferTimeout + 5000);
+    const deadline = setTimeout(close, transferTimeout + 5000);
 
     function stop() {
         clearTimeout(deadline);
@@ -31,12 +37,17 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
         bytes = undefined;
     }
 
+    function close() {
+        stop();
+        disconnect(port);
+    }
+
     function post(message: unknown) {
         if (controller.signal.aborted) return;
         try {
             port.postMessage(message);
         } catch {
-            stop();
+            close();
         }
     }
 
@@ -49,14 +60,12 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
         try {
             const response = await fetchAsset(request.url, request.limit, controller.signal);
             if (controller.signal.aborted) return;
-            if (response.status === 'downloaded') {
-                if (response.data.length > request.limit) {
-                    post({ status: 'limit' });
-                    return;
-                }
-                bytes = response.data;
-                post({ status: 'downloaded', size: bytes.length });
-            } else post(response);
+            if (response.status !== 'downloaded') post(response);
+            else if (response.data.length > request.limit) post({ status: 'limit' });
+            else {
+                if (response.data.length) bytes = response.data;
+                post({ status: 'downloaded', size: response.data.length });
+            }
         } catch {
             post({ status: 'unavailable' });
         }
@@ -68,63 +77,85 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
             void start(message);
             return;
         }
-        if (message !== 'next' || !bytes || offset >= bytes.length) return;
+        if (message !== 'next' || !bytes) return;
         const end = Math.min(offset + chunkSize, bytes.length);
         const chunk = bytes.subarray(offset, end).toBase64();
+        const position = offset;
         offset = end;
         if (offset === bytes.length) bytes = undefined;
-        post({ chunk });
+        post({ offset: position, chunk });
     }
 
     port.onDisconnect.addListener(stop);
     port.onMessage.addListener(receive);
 }
 
-export async function receiveResource(
+export function receiveResource(
     port: Port,
     url: string,
     limit: number,
     signal: AbortSignal,
 ): Promise<ResourceResponse> {
-    let cleanup = () => {};
-    try {
-        signal.throwIfAborted();
-        return await new Promise<ResourceResponse>((resolve, reject) => {
-            let bytes: Uint8Array<ArrayBuffer> | undefined;
-            let offset = 0;
-            const cancel = () => reject(signal.reason);
-            const unavailable = () => resolve({ status: 'unavailable' });
-            const timeout = setTimeout(() => resolve({ status: 'timeout' }), transferTimeout);
+    return new Promise((resolve, reject) => {
+        let bytes: Uint8Array<ArrayBuffer> | undefined;
+        let offset = 0;
+        let settled = false;
+        const timeout = setTimeout(() => finish({ status: 'timeout' }), transferTimeout);
 
-            function next() {
-                try {
-                    port.postMessage('next');
-                } catch {
-                    unavailable();
-                }
+        function cleanup() {
+            if (settled) return false;
+            settled = true;
+            clearTimeout(timeout);
+            signal.removeEventListener('abort', cancel);
+            port.onMessage.removeListener(receive);
+            port.onDisconnect.removeListener(unavailable);
+            disconnect(port);
+            return true;
+        }
+
+        function finish(result: ResourceResponse) {
+            if (cleanup()) resolve(result);
+        }
+
+        function cancel() {
+            if (cleanup()) reject(signal.reason);
+        }
+
+        function unavailable() {
+            finish({ status: 'unavailable' });
+        }
+
+        function post(message: unknown) {
+            try {
+                port.postMessage(message);
+            } catch {
+                unavailable();
             }
+        }
 
-            function receive(message: unknown) {
-                if (!message || typeof message !== 'object') return unavailable();
-                if (!bytes) {
-                    if ('status' in message && isResourceFailure(message.status))
-                        return resolve({ status: message.status });
-                    if (
-                        !('status' in message) ||
-                        message.status !== 'downloaded' ||
-                        !('size' in message) ||
-                        typeof message.size !== 'number' ||
-                        !Number.isSafeInteger(message.size) ||
-                        message.size < 0 ||
-                        message.size > limit
-                    )
-                        return unavailable();
-                    bytes = new Uint8Array(message.size);
-                    if (!bytes.length) return resolve({ status: 'downloaded', data: bytes });
-                    return next();
-                }
+        function receive(message: unknown) {
+            if (settled) return;
+            if (!message || typeof message !== 'object') return unavailable();
+            if (!bytes) {
+                if ('status' in message && isResourceFailure(message.status))
+                    return finish({ status: message.status });
+                if (
+                    !('status' in message) ||
+                    message.status !== 'downloaded' ||
+                    !('size' in message) ||
+                    typeof message.size !== 'number' ||
+                    !Number.isSafeInteger(message.size) ||
+                    message.size < 0 ||
+                    message.size > limit
+                )
+                    return unavailable();
+                bytes = new Uint8Array(message.size);
+                if (!bytes.length) return finish({ status: 'downloaded', data: bytes });
+            } else {
                 const length = Math.min(chunkSize, bytes.length - offset);
                 if (
+                    !('offset' in message) ||
+                    message.offset !== offset ||
                     !('chunk' in message) ||
                     typeof message.chunk !== 'string' ||
                     message.chunk.length !== Math.ceil(length / 3) * 4
@@ -139,33 +170,17 @@ export async function receiveResource(
                     return unavailable();
                 }
                 offset += length;
-                if (offset === bytes.length) resolve({ status: 'downloaded', data: bytes });
-                else next();
+                if (offset === bytes.length) return finish({ status: 'downloaded', data: bytes });
             }
-
-            cleanup = () => {
-                clearTimeout(timeout);
-                signal.removeEventListener('abort', cancel);
-                port.onMessage.removeListener(receive);
-                port.onDisconnect.removeListener(unavailable);
-            };
-            signal.addEventListener('abort', cancel, { once: true });
-            port.onMessage.addListener(receive);
-            port.onDisconnect.addListener(unavailable);
-            try {
-                port.postMessage({ url, limit });
-            } catch {
-                unavailable();
-            }
-        });
-    } finally {
-        cleanup();
-        try {
-            port.disconnect();
-        } catch {
-            // Safari may already have closed the port.
+            post('next');
         }
-    }
+
+        port.onMessage.addListener(receive);
+        port.onDisconnect.addListener(unavailable);
+        signal.addEventListener('abort', cancel, { once: true });
+        if (signal.aborted) cancel();
+        else post({ url, limit });
+    });
 }
 
 export const fetchResource: FetchAsset = (url, limit, signal) => {
