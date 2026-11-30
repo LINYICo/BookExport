@@ -13,6 +13,7 @@
 - Simplify build targets and run independent source checks in macOS CI.
 - Skip unnecessary CSS declaration rewrites, release chapter indexes before packaging, and make bounded reads reject promptly even if stream cancellation stalls.
 - Resolve Latest development tools in CI and show formatting corrections when checks fail.
+- Verify release contents against the manifest, validate transfer limits before allocation, and correct the native Safari image fixture.
 
 ## v0.4.8 - 2026-11-29
 

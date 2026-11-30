@@ -39,7 +39,7 @@ All development tools follow the latest stable release. Homebrew manages EPUBChe
     pnpm install
     pnpm update
 
-All direct development dependencies use the `latest` distribution tag. Commit the updated lockfile after validation. CI first checks the committed lockfile, then resolves the latest tools before running the checks. Dependabot checks npm and GitHub Actions updates daily. The compilation target remains ES2025 and Safari 27 until a newer stable language target is supported. Build output uses native WebKit APIs and has no third-party runtime dependencies.
+All direct development dependencies use the `latest` distribution tag. Commit the updated lockfile after validation. CI first checks the committed lockfile, then resolves the latest tools before running the checks. If CI prints a lockfile diff, refresh and commit it locally after validation. The release archive contains only the manifest and its declared scripts, icons, and license. Dependabot checks npm and GitHub Actions updates daily. The compilation target remains ES2025 and Safari 27 until a newer stable language target is supported. Build output uses native WebKit APIs and has no third-party runtime dependencies.
 
     pnpm dev
     pnpm build

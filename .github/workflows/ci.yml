@@ -16,7 +16,7 @@ permissions:
 jobs:
     test:
         runs-on: macos-latest
-        timeout-minutes: 15
+        timeout-minutes: 20
         steps:
             - uses: actions/checkout@v7.0.1
             - name: Install native development tools
@@ -35,13 +35,14 @@ jobs:
             - uses: pnpm/action-setup@v6.1.1
               with:
                   version: latest
-            - name: Install locked dependencies
+            - name: Install and refresh development dependencies
               id: dependencies
               run: |
                   pnpm install --frozen-lockfile
                   pnpm update
                   pnpm list --depth 0
-                  git diff -- package.json pnpm-lock.yaml
+                  git --no-pager diff --no-color -- package.json pnpm-lock.yaml
+                  git diff --exit-code -- package.json
             - name: Verify toolchain
               run: |
                   sw_vers
@@ -73,4 +74,4 @@ jobs:
               if: ${{ !cancelled() && steps.format.outcome == 'failure' }}
               run: |
                   pnpm format
-                  git diff -- . ':!pnpm-lock.yaml'
+                  git --no-pager diff --no-color -- . ':!pnpm-lock.yaml'

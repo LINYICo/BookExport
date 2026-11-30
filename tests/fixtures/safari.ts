@@ -33,8 +33,13 @@ export async function buildFixture() {
     if (!source.includes('Illustration') || source.includes('<script'))
         throw new Error('Chapter sanitation failed');
     const css = rewriteCss(decodeStyleShard(CSS_SHARD), resolve, false, () => {});
+    const ordinary = rewriteCss('color: red; margin: 1em;', resolve, true, () => {});
+    const declaration = document.createElement('span').style;
+    declaration.cssText = ordinary;
+    if (declaration.color !== 'red' || declaration.margin !== '1em')
+        throw new Error('Ordinary CSS declarations were not preserved');
     const png = Uint8Array.fromBase64(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfXcAAAAASUVORK5CYII=',
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
     );
     const epub = await buildEpub({
         title: 'Safari Fixture',
