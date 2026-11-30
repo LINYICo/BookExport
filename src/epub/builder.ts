@@ -66,6 +66,22 @@ function chapterTree(chapters: EpubChapter[]) {
     return nav(roots);
 }
 
+// A missing style may reuse a single known book-wide style. Otherwise use neutral CSS.
+export function completeChapterStyles(
+    indices: Map<string, number>,
+    chapterStyles: (number | undefined)[],
+) {
+    if (!chapterStyles.includes(undefined)) return { fallbackStyle: 0, stylesheetMissing: false };
+    if (indices.size === 1 && !indices.has(''))
+        return { fallbackStyle: 0, stylesheetMissing: false };
+    let fallbackStyle = indices.get('');
+    if (fallbackStyle === undefined) {
+        fallbackStyle = indices.size;
+        indices.set('', fallbackStyle);
+    }
+    return { fallbackStyle, stylesheetMissing: true };
+}
+
 export async function buildEpub({
     title,
     author,

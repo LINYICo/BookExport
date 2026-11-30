@@ -19,6 +19,9 @@
 - Refine the native Safari download popover, render only while open, isolate reader interactions, and exercise the panel in the WebKit smoke test.
 - Overlap stylesheet retrieval with resource discovery, apply the shard interval to stylesheets, fill unused resource slots when reservations are released, and stop further requests on explicit server throttling.
 - Correct chapter completion accounting, preserve resource failure reporting during throttled recovery, and improve download panel keyboard focus and live status.
+- Reduce protocol decode allocations, skip irrelevant chapter scans during resource recovery, reuse consecutive normalized stylesheets, and use neutral styles when chapter-specific CSS is missing.
+- Avoid duplicate resource discovery, unnecessary CSS processing and HTML fallback copies. Store ZIP entries without compression when deflate would enlarge them.
+- Consolidate development guidelines in AGENTS.md and sync changed static build inputs independently.
 
 ## v0.4.8 - 2026-11-29
 

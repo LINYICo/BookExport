@@ -218,17 +218,27 @@ export function swapPositions(encoded: string) {
 }
 
 function reverseSwaps(encoded: string, positions: number[]) {
-    const chars = encoded.split('');
+    if (!positions.length) return encoded;
+    // Only the swapped code units need storage, even for a large chapter.
+    const changed = new Map<number, string>();
     for (let i = positions.length - 1; i >= 0; i -= 2) {
         for (const k of [1, 0]) {
             const left = (positions[i] ?? 0) + k;
             const right = (positions[i - 1] ?? 0) + k;
-            const swap = chars[left] ?? '';
-            chars[left] = chars[right] ?? '';
-            chars[right] = swap;
+            const a = changed.get(left) ?? encoded[left] ?? '';
+            const b = changed.get(right) ?? encoded[right] ?? '';
+            changed.set(left, b);
+            changed.set(right, a);
         }
     }
-    return chars.join('');
+    const parts: string[] = [];
+    let start = 0;
+    for (const [index, value] of [...changed].sort(([a], [b]) => a - b)) {
+        parts.push(encoded.slice(start, index), value);
+        start = index + 1;
+    }
+    parts.push(encoded.slice(start));
+    return parts.join('');
 }
 
 export function decodePayload(encodedPayload: string) {

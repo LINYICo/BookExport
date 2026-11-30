@@ -9,14 +9,15 @@ export function rewriteCss(
     use: (path: string, kind: ResourceKind) => void,
 ) {
     if (!css.trim()) return '';
+    const urlTokens = /url\("((?:[^"\\]|\\.)*)"\)/gi;
+    // CSSOM normalizes straightforward candidates to quoted strings or url().
+    const imageSets =
+        /\bimage-set\(((?:(?:url|type)\("(?:[^"\\]|\\.)*"\)|"(?:[^"\\]|\\.)*"|[^()'"])+)\)/gi;
+    const candidates = /(?:(?:url|type)\("(?:[^"\\]|\\.)*"\)|"(?:[^"\\]|\\.)*"|[^,])+/gi;
     const declarations = (style: CSSStyleDeclaration, font = false) => {
         for (const property of Array.from(style)) {
-            const urlTokens = /url\("((?:[^"\\]|\\.)*)"\)/gi;
-            // CSSOM normalizes straightforward candidates to quoted strings or url().
-            const imageSets =
-                /\bimage-set\(((?:(?:url|type)\("(?:[^"\\]|\\.)*"\)|"(?:[^"\\]|\\.)*"|[^()'"])+)\)/gi;
-            const candidates = /(?:(?:url|type)\("(?:[^"\\]|\\.)*"\)|"(?:[^"\\]|\\.)*"|[^,])+/gi;
             const current = style.getPropertyValue(property);
+            if (!/[('"\\]/.test(current)) continue;
             const original = current.replace(
                 imageSets,
                 (_, list: string) =>

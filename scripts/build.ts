@@ -6,7 +6,7 @@ import config from '../rolldown.config.ts';
 
 const output = 'extension';
 
-async function syncStatic() {
+async function syncManifest() {
     const pkg: { version: string } = JSON.parse(await readFile('package.json', 'utf8'));
     const version = pkg.version;
     if (
@@ -17,36 +17,46 @@ async function syncStatic() {
         throw new Error('Invalid extension version in package.json.');
     }
     const template: object = JSON.parse(await readFile('public/manifest.json', 'utf8'));
-    const icons = join(output, 'icons');
-    await rm(icons, { recursive: true, force: true });
-    await cp('public/icons', icons, {
-        recursive: true,
-        filter: (path) => basename(path) !== '.DS_Store',
-    });
-    await cp('LICENSE', join(output, 'LICENSE'));
     const manifest = join(output, 'manifest.json');
     const temporary = manifest + '.tmp';
     await writeFile(temporary, JSON.stringify({ ...template, version }, null, 4) + '\n');
     await rename(temporary, manifest);
 }
 
+async function syncIcons() {
+    const icons = join(output, 'icons');
+    await rm(icons, { recursive: true, force: true });
+    await cp('public/icons', icons, {
+        recursive: true,
+        filter: (path) => basename(path) !== '.DS_Store',
+    });
+}
+
+const syncLicense = () => cp('LICENSE', join(output, 'LICENSE'));
+
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
-await syncStatic();
+await Promise.all([syncManifest(), syncIcons(), syncLicense()]);
 
 if (process.argv.includes('--watch')) {
     let pending = Promise.resolve();
-    function scheduleSync() {
+    function scheduleSync(sync: () => Promise<void>) {
         pending = pending
-            .then(syncStatic)
+            .then(sync)
             .catch((error: unknown) => console.error('Could not sync extension files', error));
     }
     watchFiles('public', { recursive: true }, (_, name) => {
-        if (name && basename(name) !== '.DS_Store') scheduleSync();
+        if (!name) {
+            scheduleSync(syncManifest);
+            scheduleSync(syncIcons);
+        } else if (name === 'manifest.json') scheduleSync(syncManifest);
+        else if (basename(name) !== '.DS_Store' && (name === 'icons' || name.startsWith('icons/')))
+            scheduleSync(syncIcons);
     });
     // Watch the directory so atomic replacements of package.json are also detected.
     watchFiles('.', (_, name) => {
-        if (name === 'package.json' || name === 'LICENSE') scheduleSync();
+        if (!name || name === 'package.json') scheduleSync(syncManifest);
+        if (!name || name === 'LICENSE') scheduleSync(syncLicense);
     });
     const watcher = watch(config);
     watcher.on('event', (event) => {

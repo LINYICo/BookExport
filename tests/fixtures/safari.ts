@@ -123,6 +123,17 @@ export async function buildFixture() {
     declaration.cssText = ordinary;
     if (declaration.color !== 'red' || declaration.margin !== '1em')
         throw new Error('Ordinary CSS declarations were not preserved');
+    const clean = parseChapter(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><p style="">Text</p></body></html>',
+        'https://weread.qq.com/web/reader/fixture',
+    );
+    chapterResources(clean.body, clean.embeddedCss, resolve, () => {});
+    check(clean.body.querySelector('p')?.getAttribute('style') === '', 'Empty style changed');
+    const legacy = parseChapter(
+        '<html><body><p>Legacy chapter</p><p>Second paragraph</p></body></html>',
+        'https://weread.qq.com/web/reader/fixture',
+    );
+    check(legacy.body.children.length === 2, 'HTML fallback lost chapter nodes');
     const png = Uint8Array.fromBase64(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
     );

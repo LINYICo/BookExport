@@ -16,6 +16,7 @@ import {
     checkedBody,
     decodePayload,
     decodeContentShards,
+    swapPositions,
 } from '../../src/weread/protocol.ts';
 import {
     parseReaderState,
@@ -25,7 +26,7 @@ import {
     selectExportableChapters,
 } from '../../src/weread/client.ts';
 import { makeChapterXhtml } from '../../src/epub/document.ts';
-import { buildEpub, sanitizeFilename } from '../../src/epub/builder.ts';
+import { buildEpub, completeChapterStyles, sanitizeFilename } from '../../src/epub/builder.ts';
 import { createEbookExport } from '../../src/export.ts';
 import { buildZip } from '../../src/epub/zip.ts';
 
@@ -916,4 +917,63 @@ test('a throttled renewal does not resend the chapter request', async (t) => {
     const book = { bookId: '1', title: 'Fixture', author: '', psvts: 'fixture' };
     await assert.rejects(client.chapter(book, { chapterUid: 1 }), /Wait at least 60 seconds/);
     assert.deepEqual(calls, ['/web/book/chapter/e_0', '/web/login/renewal']);
+});
+
+test('sparse chapter decoding matches the full-array reference', () => {
+    for (const length of [0, 1, 3, 4, 10, 11, 100, 1024, 1048576]) {
+        const source = 'aB3?+/\u4e2d_9'.repeat(Math.ceil(length / 9)).slice(0, length);
+        const chars = source.split('');
+        const positions = swapPositions(source);
+        for (let i = positions.length - 1; i >= 0; i -= 2) {
+            for (const k of [1, 0]) {
+                const left = (positions[i] ?? 0) + k;
+                const right = (positions[i - 1] ?? 0) + k;
+                const original = chars[left] ?? '';
+                chars[left] = chars[right] ?? '';
+                chars[right] = original;
+            }
+        }
+        const clean = chars.join('').replace(/[^A-Za-z0-9+/_-]/g, '');
+        const normalized = clean.length % 4 === 1 ? clean.slice(0, -1) : clean;
+        const expected = new TextDecoder().decode(Buffer.from(normalized, 'base64'));
+        assert.equal(decodePayload('Z' + source), expected);
+    }
+});
+
+test('missing chapter styles use a shared style only when unambiguous', () => {
+    const shared = new Map([['p { color: red; }', 0]]);
+    assert.deepEqual(completeChapterStyles(shared, [0, undefined]), {
+        fallbackStyle: 0,
+        stylesheetMissing: false,
+    });
+    const mixed = new Map([['p { color: red; }', 0], ['p { color: blue; }', 1]]);
+    assert.deepEqual(completeChapterStyles(mixed, [0, undefined, 1]), {
+        fallbackStyle: 2,
+        stylesheetMissing: true,
+    });
+    assert.equal(mixed.get(''), 2);
+    assert.deepEqual(completeChapterStyles(new Map(), [undefined]), {
+        fallbackStyle: 0,
+        stylesheetMissing: true,
+    });
+    assert.deepEqual(completeChapterStyles(mixed, [0, 1]), {
+        fallbackStyle: 0,
+        stylesheetMissing: false,
+    });
+});
+
+test('ZIP avoids compression when it would increase the entry size', async () => {
+    const archive = await buildZip(
+        [
+            { name: 'tiny.txt', data: new Uint8Array([65]) },
+            { name: 'large.txt', data: new TextEncoder().encode('x'.repeat(4096)) },
+        ],
+        Date.now(),
+    );
+    const bytes = new Uint8Array(await archive.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    assert.equal(view.getUint16(8, true), 0);
+    const next = 30 + view.getUint16(26, true) + view.getUint32(18, true);
+    assert.equal(view.getUint32(next, true), 0x04034b50);
+    assert.equal(view.getUint16(next + 8, true), 8);
 });

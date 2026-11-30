@@ -68,7 +68,6 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         let method = 0;
         let fileData = entry.data;
         if (entry.compress !== false && entry.data.length > 0) {
-            method = 8;
             const data = entry.data;
             const source = new ReadableStream<Uint8Array<ArrayBuffer>>({
                 start(controller) {
@@ -80,7 +79,11 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
                 new CompressionStream('deflate-raw'),
                 signal ? { signal } : {},
             );
-            fileData = new Uint8Array(await new Response(stream).arrayBuffer());
+            const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
+            if (compressed.length < fileData.length) {
+                method = 8;
+                fileData = compressed;
+            }
         }
 
         signal?.throwIfAborted();

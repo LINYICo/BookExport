@@ -1,6 +1,11 @@
 import { rewriteCss, type ResolveResource } from './epub/css.ts';
 import { createAssetQueue } from './assets.ts';
-import { buildEpub, sanitizeFilename, type EpubChapter } from './epub/builder.ts';
+import {
+    buildEpub,
+    completeChapterStyles,
+    sanitizeFilename,
+    type EpubChapter,
+} from './epub/builder.ts';
 import {
     chapterIndex,
     chapterResources,
@@ -53,20 +58,29 @@ function discoverResources(
     rewrite: (resolve: ResolveResource, use: (path: string) => void) => void,
 ) {
     const candidates = new Map<string, ResourceReference>();
+    const paths = new Map<string, string>();
     const references: ResourceReference[] = [];
     rewrite(
         (value, kind) => {
-            if (!resourceURL(value, base)) {
+            const url = resourceURL(value, base);
+            if (!url) {
                 references.push({ value, kind });
                 return;
             }
-            const path = '../candidate/' + candidates.size;
-            candidates.set(path, { value, kind });
+            const key = (kind ?? '') + ':' + url;
+            const existing = paths.get(key);
+            if (existing) return existing;
+            const path = '../candidate/' + paths.size;
+            paths.set(key, path);
+            candidates.set(path, { value: url, kind });
             return path;
         },
         (path) => {
             const reference = candidates.get(path);
-            if (reference) references.push(reference);
+            if (reference) {
+                candidates.delete(path);
+                references.push(reference);
+            }
         },
     );
     return references;
@@ -142,7 +156,8 @@ export function createEbookExport({
             let retainedText = 0;
             const stylesheetIndices = new Map<string, number>();
             const chapterStyles: (number | undefined)[] = [];
-            let fallbackStyle: number | undefined;
+            const chaptersWithResources = new Set<number>();
+            let previousStyle: { source: string; base: string; index: number } | undefined;
             total = catalog.length;
             update({ stage: 'chapters', message: 'Downloading chapters' });
             for (const chapter of catalog) {
@@ -186,12 +201,19 @@ export function createEbookExport({
                 const references = discoverResources(parsed.base, (resolve, use) =>
                     chapterResources(body, parsed.embeddedCss, resolve, use),
                 );
+                if (references.length) chaptersWithResources.add(chapters.length - 1);
                 const [, style] = await Promise.all([
                     queue.add(references, parsed.base),
                     wait(shardDelayMs(), signal).then(() => client.css(book, chapter)),
                 ]);
                 if (style.status !== 'ok') {
                     chapterStyles.push(undefined);
+                    done = chapters.length;
+                    onStateChange();
+                    continue;
+                }
+                if (previousStyle?.source === style.css && previousStyle.base === parsed.base) {
+                    chapterStyles.push(previousStyle.index);
                     done = chapters.length;
                     onStateChange();
                     continue;
@@ -219,11 +241,19 @@ export function createEbookExport({
                     stylesheetIndices.set(css, index);
                 }
                 chapterStyles.push(index);
-                if (css) fallbackStyle ??= index;
+                previousStyle =
+                    style.css.length <= 64 * 1024
+                        ? { source: style.css, base: parsed.base, index }
+                        : undefined;
                 done = chapters.length;
                 onStateChange();
             }
 
+            previousStyle = undefined;
+            const { fallbackStyle, stylesheetMissing } = completeChapterStyles(
+                stylesheetIndices,
+                chapterStyles,
+            );
             await yieldTask(signal);
             signal.throwIfAborted();
             update({ stage: 'images', message: 'Finishing resource downloads…' });
@@ -240,13 +270,14 @@ export function createEbookExport({
                 return body;
             }
             await queue.recoverBudget(async (resolve, use) => {
-                for (const [index, chapter] of chapters.entries()) {
+                for (const index of chaptersWithResources) {
                     signal.throwIfAborted();
-                    const body = readBody(chapter);
+                    const bodyChapter = chapters[index]!;
+                    const body = readBody(bodyChapter);
                     chapterResources(
                         body,
-                        chapter.embeddedCss,
-                        (value, kind) => resolve(value, chapter.base, kind),
+                        bodyChapter.embeddedCss,
+                        (value, kind) => resolve(value, bodyChapter.base, kind),
                         use,
                     );
                     if (index % 16 === 0) await yieldTask(signal);
@@ -286,7 +317,7 @@ export function createEbookExport({
                 completed.push({
                     title: chapter.title,
                     source,
-                    stylesheet: chapterStyles[index] ?? fallbackStyle ?? 0,
+                    stylesheet: chapterStyles[index] ?? fallbackStyle,
                     properties: chapter.properties,
                     embeddedCss,
                     attributes,
@@ -306,9 +337,6 @@ export function createEbookExport({
                 );
                 if (index % 16 === 15) await yieldTask(signal);
             }
-            const stylesheetMissing =
-                chapterStyles.includes(undefined) &&
-                (fallbackStyle === undefined || stylesheetIndices.size > 1);
             const { assets, unavailable, omitted, rateLimited } = queue.result(usedPaths);
             queue.discardUnused(usedPaths);
             const chapterLanguages = new Set(
@@ -322,6 +350,7 @@ export function createEbookExport({
                 'und';
             // Packaging only needs the finalized chapters and resources.
             chapters.length = 0;
+            chaptersWithResources.clear();
             stylesheetIndices.clear();
             documents.clear();
             parentIndices.clear();

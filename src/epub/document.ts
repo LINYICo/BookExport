@@ -62,7 +62,11 @@ export function parseChapter(source: string, readerUrl: string, catalogHref?: st
             docBody.dir = direction;
         const language = languageTag(body.getAttribute('lang') ?? body.getAttribute('xml:lang'));
         if (language) docBody.lang = language;
-        for (const node of body.childNodes) docBody.append(inert.importNode(node, true));
+        if (body.ownerDocument === inert) {
+            while (body.firstChild) docBody.append(body.firstChild);
+        } else {
+            for (const node of body.childNodes) docBody.append(inert.importNode(node, true));
+        }
     }
     docBody
         .querySelectorAll(
@@ -164,7 +168,7 @@ export function chapterResources(
     for (const element of styled) {
         const text = element.getAttribute('style') ?? '';
         const style = rewriteCss(text, resolve, true, use);
-        element.setAttribute('style', style);
+        if (style !== text) element.setAttribute('style', style);
     }
     for (const element of body.querySelectorAll('svg, svg *')) {
         for (const { name, value } of Array.from(element.attributes)) {
