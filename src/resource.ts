@@ -83,17 +83,9 @@ export function resourceRequest(value: unknown) {
         return { url, limit };
 }
 
-export function isResourceResponse(value: unknown): value is ResourceResponse {
-    if (!value || typeof value !== 'object' || !('status' in value)) return false;
-    if (value.status === 'downloaded') {
-        return (
-            'data' in value &&
-            value.data instanceof Uint8Array &&
-            value.data.buffer instanceof ArrayBuffer
-        );
-    }
+export function isResourceFailure(status: unknown): status is ResourceFailure {
     return ['unavailable', 'timeout', 'limit', 'unsupported', 'policy', 'cancelled'].some(
-        (status) => status === value.status,
+        (failure) => failure === status,
     );
 }
 

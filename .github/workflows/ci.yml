@@ -10,8 +10,8 @@ permissions:
 
 jobs:
     test:
-        runs-on: ubuntu-24.04
-        timeout-minutes: 10
+        runs-on: macos-latest
+        timeout-minutes: 15
         steps:
             - uses: actions/checkout@v7.0.1
             - name: Resolve latest stable Node.js
@@ -25,54 +25,18 @@ jobs:
             - uses: pnpm/action-setup@v6.1.1
               with:
                   version: latest
-            - name: Resolve latest OpenJDK GA major
-              id: java
-              run: |
-                  major=$(curl --fail --silent --show-error --retry 3 https://api.adoptium.net/v3/info/available_releases | jq -er '.available_releases | max')
-                  echo "major=$major" >> "$GITHUB_OUTPUT"
-            - uses: actions/setup-java@v6.3.0
-              with:
-                  distribution: temurin
-                  java-version: ${{ steps.java.outputs.major }}
-                  check-latest: true
-            - name: Update Chrome Stable
-              run: |
-                  sudo apt-get update
-                  sudo apt-get install -y google-chrome-stable
-                  google-chrome --version
-            - name: Install latest stable EPUBCheck
-              env:
-                  GH_TOKEN: ${{ github.token }}
-              run: |
-                  cd "$RUNNER_TEMP"
-                  release=$(gh api repos/w3c/epubcheck/releases/latest)
-                  version=$(jq -er '.tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | ltrimstr("v")' <<< "$release")
-                  asset=$(jq -er --arg name "epubcheck-$version.zip" '.assets[] | select(.name == $name)' <<< "$release")
-                  url=$(jq -er '.browser_download_url | select(startswith("https://github.com/w3c/epubcheck/releases/download/"))' <<< "$asset")
-                  digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' <<< "$asset")
-                  curl --fail --silent --show-error --location --retry 3 "$url" -o epubcheck.zip
-                  actual=$(sha256sum epubcheck.zip)
-                  test "${actual%% *}" = "$digest"
-                  unzip -q epubcheck.zip
-                  echo "EPUBCHECK_JAR=$RUNNER_TEMP/epubcheck-$version/epubcheck.jar" >> "$GITHUB_ENV"
-                  cat > epubcheck <<'SH'
-                  #!/usr/bin/env bash
-                  exec java -jar "$EPUBCHECK_JAR" "$@"
-                  SH
-                  chmod +x epubcheck
-                  echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+            - name: Install native development tools
+              run: brew install epubcheck jq
             - name: Install locked dependencies
               run: pnpm install --frozen-lockfile
             - name: Verify toolchain
               run: |
-                  test "$(node --version)" = "v${{ steps.node.outputs.version }}"
+                  sw_vers
                   node --version
                   pnpm --version
-                  java -version
                   epubcheck --version
-            - name: Check source and download an EPUB
+                  jq --version
+            - name: Check source and EPUB fixtures
               run: pnpm check
-            - name: Check the full-book resource budget in Chrome
-              run: pnpm test:chrome --stress
             - name: Verify release ZIP
               run: node scripts/release.ts

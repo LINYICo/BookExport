@@ -1,15 +1,9 @@
 import type { ExportView } from '../export.ts';
-import teko from './fonts/teko-bookexport.woff2';
 import css from './panel.css';
 
 export function createDownloadPanel(onDownload: () => void) {
     const stylesheet = new CSSStyleSheet();
     stylesheet.replaceSync(css);
-    const font = new FontFace('BookExport Teko', Uint8Array.fromBase64(teko), {
-        weight: '600',
-        display: 'swap',
-    });
-    document.fonts.add(font);
 
     const host = document.createElement('div');
     const root = host.attachShadow({ mode: 'closed' });

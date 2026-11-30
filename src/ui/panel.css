@@ -44,10 +44,7 @@ p {
     margin: 0;
 }
 .product {
-    font:
-        600 18px/1 'BookExport Teko',
-        'Arial Narrow',
-        sans-serif;
+    font: 600 18px/1 system-ui, sans-serif;
     letter-spacing: 0.015em;
 }
 h1 {

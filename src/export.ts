@@ -9,7 +9,7 @@ import {
     type ChapterDocument,
 } from './epub/document.ts';
 import { resourceURL, type FetchAsset, type ResourceReference } from './resource.ts';
-import { wait } from './io.ts';
+import { wait, yieldTask } from './io.ts';
 import { createWeReadClient, ExportError } from './weread/client.ts';
 
 type Stage =
@@ -214,7 +214,7 @@ export function createEbookExport({
                 if (css) fallbackStyle ??= index;
             }
 
-            await scheduler.yield();
+            await yieldTask(signal);
             signal.throwIfAborted();
             update({ stage: 'images', message: 'Finishing resource downloads…' });
             await queue.drain();
@@ -239,7 +239,7 @@ export function createEbookExport({
                         (value, kind) => resolve(value, chapter.base, kind),
                         use,
                     );
-                    if (index % 16 === 0) await scheduler.yield();
+                    if (index % 16 === 0) await yieldTask(signal);
                 }
                 for (const css of stylesheetIndices.keys())
                     rewriteCss(css, (value, kind) => resolve(value, readerUrl, kind), false, use);
@@ -283,7 +283,7 @@ export function createEbookExport({
                     ...(catalog[index]?.sections ? { sections: catalog[index].sections } : {}),
                 });
                 chapter.markup = '';
-                if (index % 16 === 0) await scheduler.yield();
+                if (index % 16 === 0) await yieldTask(signal);
             }
             const stylesheets = Array.from(stylesheetIndices.keys(), (css) =>
                 rewriteCss(css, (value, kind) => queue.path(value, readerUrl, kind), false, use),

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (0.5.0)
+
+- Migrate to a macOS 27+ Safari temporary web extension with native browser APIs.
+- Use ES2025 and Safari 27 build targets, bounded Base64 port transport, and cancellable native task yielding.
+- Preserve the WeRead protocol, chapter styles, resource budgets, and native ZIP writer.
+- Replace the previous browser-specific tooling with macOS CI, Homebrew EPUBCheck and jq, and Safari validation.
+- Use system fonts and remove unused platform-specific assets.
+
 ## v0.4.8 - 2026-11-29
 
 - Preserve chapter-specific stylesheets and their relative image and font URLs. Share identical normalized stylesheets across chapters.

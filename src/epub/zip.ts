@@ -1,3 +1,5 @@
+import { yieldTask } from '../io.ts';
+
 const CRC_TABLE = (() => {
     const table = new Uint32Array(256);
     for (let n = 0; n < 256; n++) {
@@ -18,7 +20,7 @@ async function crc32(bytes: Uint8Array, signal?: AbortSignal) {
             const byte = bytes[index] ?? 0;
             crc = (CRC_TABLE[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
         }
-        if (end < bytes.length && globalThis.scheduler) await scheduler.yield();
+        if (end < bytes.length) await yieldTask(signal);
         signal?.throwIfAborted();
     }
     return (crc ^ 0xffffffff) >>> 0;
@@ -103,7 +105,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         // Freeze large entries individually so archive assembly cannot copy all of them at once.
         if (fileData.byteLength > checksumChunk) {
             chunks.push(local, new Blob([fileData]));
-            if (globalThis.scheduler) await scheduler.yield();
+            await yieldTask(signal);
         } else chunks.push(local, fileData);
 
         const central = new Uint8Array(46 + nameBytes.length);

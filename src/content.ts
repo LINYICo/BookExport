@@ -1,35 +1,11 @@
 import { createEbookExport } from './export.ts';
-import { isResourceResponse, type FetchAsset, type ResourceResponse } from './resource.ts';
+import { fetchResource } from './safari/messaging.ts';
 import { createDownloadPanel } from './ui/panel.ts';
 
 const readerKey = () => location.pathname + location.search;
 let readerPath = readerKey();
 let panel: ReturnType<typeof createDownloadPanel> | undefined;
 let exporter: ReturnType<typeof createEbookExport> | undefined;
-
-const fetchAsset: FetchAsset = async (url, limit, signal) => {
-    signal.throwIfAborted();
-    const port = chrome.runtime.connect({ name: 'book-image' });
-    let cancel: (() => void) | undefined;
-    try {
-        return await new Promise<ResourceResponse>((resolve, reject) => {
-            cancel = () => reject(signal.reason);
-            signal.addEventListener('abort', cancel, { once: true });
-            port.onMessage.addListener((response: unknown) => {
-                if (isResourceResponse(response)) resolve(response);
-                else resolve({ status: 'unavailable' });
-            });
-            port.onDisconnect.addListener(() => {
-                void chrome.runtime.lastError;
-                resolve({ status: 'unavailable' });
-            });
-            port.postMessage({ url, limit });
-        });
-    } finally {
-        if (cancel) signal.removeEventListener('abort', cancel);
-        port.disconnect();
-    }
-};
 
 function publish() {
     panel?.render({
@@ -39,13 +15,20 @@ function publish() {
     });
 }
 
-chrome.runtime.onMessage.addListener((message: { type?: string }, sender) => {
-    if (sender.id !== chrome.runtime.id || message?.type !== 'TOGGLE_DOWNLOAD_PANEL') return;
+browser.runtime.onMessage.addListener((message, sender) => {
+    if (
+        sender.id !== browser.runtime.id ||
+        !message ||
+        typeof message !== 'object' ||
+        !('type' in message) ||
+        message.type !== 'TOGGLE_DOWNLOAD_PANEL'
+    )
+        return;
     panel ??= createDownloadPanel(() => {
         if (!exporter) {
             const task = createEbookExport({
                 win: window,
-                fetchAsset,
+                fetchAsset: fetchResource,
                 onStateChange: () => {
                     if (exporter === task) publish();
                 },

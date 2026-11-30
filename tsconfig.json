@@ -1,9 +1,8 @@
 {
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
-        "lib": ["ESNext", "DOM", "DOM.Iterable"],
-        "types": ["chrome"]
+        "lib": ["ES2025", "DOM", "DOM.Iterable"],
+        "types": []
     },
-    "include": ["src"],
-    "exclude": ["src/background.ts"]
+    "include": ["src"]
 }

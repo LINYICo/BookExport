@@ -1,13 +1,13 @@
 # BookExport
 
-BookExport is a Manifest V3 extension that exports EPUB books from WeRead. Use English for UI text, comments, tests, documentation, and commit messages. Write commits as `type: description`.
+BookExport is a Safari Manifest V3 temporary extension for macOS 27+ and Safari 27+. Use English for UI text, comments, tests, documentation, and commit messages. Write commits as `type: description`.
 
-- `src/background.ts` handles the toolbar action and cross-origin resources.
-- `src/content.ts` owns the reader tab and panel lifecycle. `src/export.ts` owns each download.
-- `src/assets.ts` manages the per-export resource queue. `src/resource.ts` owns resource formats, URL validation, and response policy.
-- `src/io.ts` provides cancellable I/O primitives. `src/text.ts` provides shared text and language normalization.
-- `src/weread/` contains the WeRead client and protocol. Preserve the reference vectors and signed request behavior.
-- `src/epub/` handles XHTML, CSS resource rewriting, metadata, and ZIP packaging. `src/ui/` contains the native download panel.
-- `public/` holds the manifest and icons. Rolldown assembles the installable extension in `extension/`.
+- `src/background.ts` owns the toolbar action and authorized resource requests.
+- `src/content.ts` owns the reader and panel lifecycle; `src/export.ts` owns each download.
+- `src/safari/` contains the native browser API types and bounded JSON port transport.
+- `src/assets.ts`, `src/resource.ts`, and `src/io.ts` handle resource budgets, policy, and cancellable I/O.
+- `src/weread/` contains the WeRead client and protocol. Preserve reference vectors and signed request behavior; consult EwenYoung/weread-plus when changing the export flow.
+- `src/epub/` handles XHTML, CSS, metadata, and the native CompressionStream-based ZIP writer. Preserve EPUB OCF rules and validate with EPUBCheck.
+- `src/ui/` contains the native panel; `public/` contains the manifest and icons.
 
-Use the latest stable Node.js, pnpm, and Chromium. Keep strict TypeScript and zero third-party runtime dependencies. Check CDN host permissions when changing resource sources. Follow [CLEAN-CODE.md](CLEAN-CODE.md) and run `pnpm check` before publishing.
+Use the latest stable Safari, Node.js Current, pnpm, EPUBCheck, jq, TypeScript, Rolldown, Oxlint, and Oxfmt. Use Homebrew for local EPUBCheck and jq; jq is an agent tool for JSON inspection, not a runtime dependency. Use ES2025 and the Safari 27 build target. Keep strict TypeScript and zero third-party runtime dependencies. Follow [CLEAN-CODE.md](CLEAN-CODE.md), run `pnpm check`, and perform [Safari acceptance](tests/SAFARI.md) before publishing.

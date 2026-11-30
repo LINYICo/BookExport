@@ -1,41 +1,27 @@
-import { downloadResource, resourceRequest } from './resource.ts';
+import { resourcePort, serveResource } from './safari/messaging.ts';
 
 const readerOrigin = 'https://weread.qq.com';
 
-function toggleDownloadPanel(tab: chrome.tabs.Tab) {
+browser.action.onClicked.addListener((tab) => {
     if (tab.id == null || !tab.url?.startsWith(readerOrigin + '/')) return;
-    return chrome.tabs
+    void browser.tabs
         .sendMessage(tab.id, { type: 'TOGGLE_DOWNLOAD_PANEL' }, { frameId: 0 })
         .catch((error: unknown) =>
             console.debug('[BookExport] Could not open the download panel', error),
         );
-}
+});
 
-chrome.action.onClicked.addListener(toggleDownloadPanel);
-
-chrome.runtime.onConnect.addListener((port) => {
+browser.runtime.onConnect.addListener((port) => {
+    const sender = port.sender;
+    const origin = URL.parse(sender?.url ?? sender?.origin ?? '')?.origin;
     if (
-        port.name !== 'book-image' ||
-        port.sender?.origin !== readerOrigin ||
-        port.sender.id !== chrome.runtime.id ||
-        port.sender.frameId !== 0
-    )
+        port.name !== resourcePort ||
+        origin !== readerOrigin ||
+        sender?.id !== browser.runtime.id ||
+        sender.frameId !== 0
+    ) {
+        port.disconnect();
         return;
-    const disconnect = new AbortController();
-    port.onDisconnect.addListener(() => disconnect.abort());
-
-    async function download(message: unknown) {
-        port.onMessage.removeListener(download);
-        const request = resourceRequest(message);
-        const response = request
-            ? await downloadResource(request.url, request.limit, disconnect.signal)
-            : { status: 'policy' };
-        if (disconnect.signal.aborted) return;
-        try {
-            port.postMessage(response);
-        } catch {
-            disconnect.abort();
-        }
     }
-    port.onMessage.addListener(download);
+    serveResource(port);
 });

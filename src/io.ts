@@ -55,3 +55,7 @@ export function wait(ms: number, signal: AbortSignal) {
         signal.addEventListener('abort', cancel, { once: true });
     });
 }
+
+export function yieldTask(signal?: AbortSignal) {
+    return signal ? wait(0, signal) : new Promise<void>((resolve) => setTimeout(resolve, 0));
+}

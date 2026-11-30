@@ -4,8 +4,8 @@ export default [
     {
         input: 'src/content.ts',
         platform: 'browser',
-        transform: { target: 'esnext' },
-        moduleTypes: { '.css': 'text', '.woff2': 'base64' },
+        transform: { target: 'safari27' },
+        moduleTypes: { '.css': 'text' },
         output: {
             file: 'extension/content.js',
             format: 'iife',
@@ -16,7 +16,7 @@ export default [
     {
         input: 'src/background.ts',
         platform: 'browser',
-        transform: { target: 'esnext' },
+        transform: { target: 'safari27' },
         output: {
             file: 'extension/background.js',
             format: 'es',

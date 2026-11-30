@@ -6,4 +6,4 @@
 - Prefer native platform APIs and keep extension permissions scoped to the reader and supported resource hosts.
 - Apply URL policy before fetching resources, omit credentials, reject redirects, and bound streamed response sizes.
 - Keep the wire format stable. Test changes against the existing protocol fixtures.
-- Keep build dependencies out of the extension. Run Oxfmt, Oxlint, strict TypeScript, Node tests, and the Chrome EPUBCheck workflow before release.
+- Keep build dependencies out of the extension. Run Oxfmt, Oxlint, strict TypeScript, Node tests, and EPUBCheck and the Safari acceptance workflow before release.
