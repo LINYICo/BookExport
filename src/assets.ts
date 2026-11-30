@@ -252,7 +252,7 @@ export function createAssetQueue(
             }
             let retried = false;
             for (const job of jobs.values()) {
-                if (rateLimited) return;
+                if (rateLimited) break;
                 const limit = allowance(budget - retained);
                 if (
                     job.status !== 'limit' ||
@@ -281,8 +281,11 @@ export function createAssetQueue(
                 );
                 discardUnused(restored);
                 for (const [job, previous] of released) {
-                    if (rateLimited) return;
                     if (!restored.has('../' + previous.href)) continue;
+                    if (rateLimited) {
+                        job.status = 'rate-limited';
+                        continue;
+                    }
                     const limit = allowance(budget - retained);
                     if (limit === 0) {
                         job.status = 'limit';
@@ -293,7 +296,7 @@ export function createAssetQueue(
                     signal.throwIfAborted();
                 }
             }
-            if (!retried) return;
+            if (rateLimited || !retried) return;
         }
     }
 

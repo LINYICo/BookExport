@@ -18,6 +18,7 @@
 - Generate EPUB 3 only, simplify macOS filenames, and remove unused resource counters.
 - Refine the native Safari download popover, render only while open, isolate reader interactions, and exercise the panel in the WebKit smoke test.
 - Overlap stylesheet retrieval with resource discovery, apply the shard interval to stylesheets, fill unused resource slots when reservations are released, and stop further requests on explicit server throttling.
+- Correct chapter completion accounting, preserve resource failure reporting during throttled recovery, and improve download panel keyboard focus and live status.
 
 ## v0.4.8 - 2026-11-29
 

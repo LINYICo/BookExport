@@ -875,8 +875,10 @@ test('stylesheet requests distinguish empty styles, retrieval failures, bad chec
     let response = new Response('');
     t.mock.method(globalThis, 'fetch', async () => response);
     assert.deepEqual(await client.css(book, chapter), { status: 'ok', css: '' });
-    response = new Response('private response', { status: 503 });
+    response = new Response('private response', { status: 500 });
     assert.deepEqual(await client.css(book, chapter), { status: 'request' });
+    response = new Response(null, { status: 503 });
+    await assert.rejects(client.css(book, chapter), /HTTP 503/);
     response = new Response('x'.repeat(33));
     assert.deepEqual(await client.css(book, chapter), { status: 'decode' });
     controller.abort();
@@ -900,4 +902,18 @@ test('explicit server throttling stops requests and preserves Retry-After', asyn
     assert.equal(calls, 1);
     await assert.rejects(client.css(book, chapter), /Wait at least 120 seconds/);
     assert.equal(calls, 2);
+});
+
+test('a throttled renewal does not resend the chapter request', async (t) => {
+    const calls: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string) => {
+        calls.push(url);
+        return url.includes('renewal')
+            ? new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
+            : new Response('{}');
+    });
+    const client = createWeReadClient(new AbortController().signal, 1000, [1, 1], () => 0);
+    const book = { bookId: '1', title: 'Fixture', author: '', psvts: 'fixture' };
+    await assert.rejects(client.chapter(book, { chapterUid: 1 }), /Wait at least 60 seconds/);
+    assert.deepEqual(calls, ['/web/book/chapter/e_0', '/web/login/renewal']);
 });

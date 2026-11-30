@@ -228,3 +228,9 @@ test('Invalid resource limits close the port before a request is sent', async ()
         assert.equal(requested, false);
     }
 });
+
+test('Safari JSON ports preserve a server rate-limit response', async () => {
+    const [client, server] = ports();
+    serveResource(server, async () => ({ status: 'rate-limited' }));
+    assert.deepEqual(await request(client, 100), { status: 'rate-limited' });
+});

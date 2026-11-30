@@ -219,11 +219,11 @@ export function createWeReadClient(
             signal.throwIfAborted();
             if (error instanceof ByteLimitError)
                 throw new ExportError('The WeRead response exceeded the size limit.');
+            if (error instanceof ExportError) throw error;
             if (deadline.aborted)
                 throw new ExportError(
                     'WeRead did not respond in time. Choose Retry download to try again.',
                 );
-            if (error instanceof ExportError) throw error;
             throw new ExportError('Could not reach WeRead. Check your connection and retry.');
         }
     }

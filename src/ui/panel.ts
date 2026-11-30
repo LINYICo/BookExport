@@ -21,7 +21,7 @@ export function createDownloadPanel(onDownload: () => void) {
                     <div class="ebook">EPUB</div>
                 </div>
                 <h1 id="book-title" dir="auto">Download a book</h1>
-                <p id="status" role="status" hidden></p>
+                <p id="status" role="status"></p>
                 <progress aria-label="EPUB download progress" hidden></progress>
                 <button class="download-button" type="button" disabled>Download EPUB</button>
                 <p class="resource-warning" hidden></p>
@@ -76,7 +76,6 @@ export function createDownloadPanel(onDownload: () => void) {
                 ? done + ' of ' + total + ' chapters'
                 : message || (available ? '' : 'Open a book in the WeRead reader.');
         if (status.textContent !== announcement) status.textContent = announcement;
-        status.toggleAttribute('hidden', !announcement);
         const label =
             stage === 'cancelling'
                 ? 'Cancelling…'
@@ -88,7 +87,9 @@ export function createDownloadPanel(onDownload: () => void) {
                       ? 'Download again'
                       : 'Download EPUB';
         if (button.textContent !== label) button.textContent = label;
-        button.toggleAttribute('disabled', !available || disabled);
+        const unavailable = !available || disabled;
+        if (unavailable && root.activeElement === button) closeButton.focus({ preventScroll: true });
+        button.toggleAttribute('disabled', unavailable);
         button.toggleAttribute('data-running', running);
         if (failed && !button.hasAttribute('aria-describedby'))
             button.setAttribute('aria-describedby', 'status');
@@ -120,8 +121,8 @@ export function createDownloadPanel(onDownload: () => void) {
     };
 
     const open = (view: PanelView) => {
-        if (!host.isConnected) document.documentElement.append(host);
         render(view);
+        if (!host.isConnected) document.documentElement.append(host);
         if (!isOpen()) dialog.showPopover();
     };
 

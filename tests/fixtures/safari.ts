@@ -69,7 +69,9 @@ function testDownloadPanel() {
         panel.render({ ...view, stage: 'chapters', running: true, done: 2, total: 5 });
         check(progress.value === 2 && progress.max === 5, 'Incorrect chapter progress');
         check(status.textContent === '2 of 5 chapters', 'Chapter status is missing');
+        button.focus();
         panel.render({ ...view, stage: 'cancelling', running: true, disabled: true });
+        check(shadow.activeElement?.classList.contains('close'), 'Cancellation lost keyboard focus');
         check(button.disabled && !progress.hasAttribute('value'), 'Incorrect cancellation state');
         panel.render({ ...view, stage: 'failed', message: 'Retry this download' });
         check(!button.disabled && button.textContent === 'Retry download', 'Retry is unavailable');

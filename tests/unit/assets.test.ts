@@ -519,29 +519,67 @@ test('HTTP throttling is reported without retrying resource requests', async (t)
     }
 });
 
-test('released reservations fill unused slots before cooldown ends', async (t) => {
-    const controller = new AbortController();
-    t.after(() => controller.abort());
-    let started = 0;
-    let releaseFirst!: () => void;
-    const first = new Promise<void>((resolve) => {
-        releaseFirst = resolve;
-    });
+test(
+    'released reservations fill unused slots before cooldown ends',
+    { timeout: 2000 },
+    async (t) => {
+        const controller = new AbortController();
+        t.after(() => controller.abort());
+        let started = 0;
+        let releaseFirst!: () => void;
+        const first = new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+        });
+        const queue = createAssetQueue(
+            async () => {
+                started++;
+                if (started === 1) await first;
+                return { status: 'downloaded', data: png };
+            },
+            controller.signal,
+            () => 60000,
+            { budget: 40, maxResource: 16, concurrency: 2 },
+        );
+        await queue.add(['first.png', 'second.png'], base);
+        assert.equal(started, 1);
+        releaseFirst();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.equal(started, 2);
+        await queue.drain();
+        assert.equal(queue.result().assets.length, 2);
+    },
+);
+
+test('throttled recovery reports dependencies it can no longer restore', async (t) => {
+    const image = new Uint8Array(21);
+    image.set(png);
     const queue = createAssetQueue(
-        async () => {
-            started++;
-            if (started === 1) await first;
-            return { status: 'downloaded', data: png };
+        async (url, limit) => {
+            if (url.endsWith('/second.png'))
+                return { status: limit < image.length ? 'limit' : 'rate-limited' };
+            const data = url.endsWith('/first.png') ? image : png;
+            return data.length > limit ? { status: 'limit' } : { status: 'downloaded', data };
         },
-        controller.signal,
-        () => 60000,
-        { budget: 40, maxResource: 16, concurrency: 2 },
+        t.signal,
+        () => 0,
+        { budget: 64, maxResource: 32 },
     );
-    await queue.add(['first.png', 'second.png'], base);
-    assert.equal(started, 1);
-    releaseFirst();
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.equal(started, 2);
+    const decorations = ['a.png', 'b.png', 'c.png'];
+    await queue.add([...decorations, 'first.png', 'second.png'], base);
     await queue.drain();
-    assert.equal(queue.result().assets.length, 2);
+    await queue.recoverBudget((resolve, use) => {
+        const first = resolve('first.png', base);
+        if (first) {
+            use(first);
+            for (const name of decorations) {
+                const decoration = resolve(name, base);
+                if (decoration) use(decoration);
+            }
+        }
+        const second = resolve('second.png', base);
+        if (second) use(second);
+    });
+    assert.equal(queue.path('first.png', base), '../images/image_4.png');
+    assert.equal(queue.result().unavailable, 4);
+    assert.equal(queue.result().rateLimited, true);
 });

@@ -183,8 +183,6 @@ export function createEbookExport({
                     ]),
                 });
                 parentIndices.set(String(Number(chapter.chapterUid)), done);
-                done = chapters.length;
-                onStateChange();
                 const references = discoverResources(parsed.base, (resolve, use) =>
                     chapterResources(body, parsed.embeddedCss, resolve, use),
                 );
@@ -194,6 +192,8 @@ export function createEbookExport({
                 ]);
                 if (style.status !== 'ok') {
                     chapterStyles.push(undefined);
+                    done = chapters.length;
+                    onStateChange();
                     continue;
                 }
                 // Normalize against this chapter before sharing a stylesheet. Identical
@@ -220,6 +220,8 @@ export function createEbookExport({
                 }
                 chapterStyles.push(index);
                 if (css) fallbackStyle ??= index;
+                done = chapters.length;
+                onStateChange();
             }
 
             await yieldTask(signal);
