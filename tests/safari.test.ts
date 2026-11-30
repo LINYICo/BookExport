@@ -26,6 +26,7 @@ await build({
     input: 'tests/fixtures/safari.ts',
     platform: 'browser',
     transform: { target: safariTarget },
+    moduleTypes: { '.css': 'text' },
     output: { file: bundle, format: 'es' },
 });
 const code = await readFile(bundle);
@@ -62,7 +63,7 @@ try {
     const epub = join(workspace.path, 'fixture.epub');
     await writeFile(epub, Uint8Array.fromBase64(output.data));
     execFileSync('epubcheck', ['--failonwarnings', epub], { stdio: 'inherit' });
-    console.log('Safari WebKit EPUB fixture passed.');
+    console.log('Safari WebKit download panel and EPUB fixtures passed.');
 } finally {
     try {
         if (session) await command(session, 'DELETE');

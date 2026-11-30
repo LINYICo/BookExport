@@ -1,6 +1,8 @@
 import type { ExportView } from '../export.ts';
 import css from './panel.css';
 
+type PanelView = { available: boolean; bookTitle: string } & Partial<ExportView>;
+
 export function createDownloadPanel(onDownload: () => void) {
     const stylesheet = new CSSStyleSheet();
     stylesheet.replaceSync(css);
@@ -18,7 +20,7 @@ export function createDownloadPanel(onDownload: () => void) {
                 <div class="preview" aria-hidden="true">
                     <div class="ebook">EPUB</div>
                 </div>
-                <h1 id="book-title">Download a book</h1>
+                <h1 id="book-title" dir="auto">Download a book</h1>
                 <p id="status" role="status" hidden></p>
                 <progress aria-label="EPUB download progress" hidden></progress>
                 <button class="download-button" type="button" disabled>Download EPUB</button>
@@ -45,10 +47,11 @@ export function createDownloadPanel(onDownload: () => void) {
     )
         throw new Error('Download panel is incomplete');
 
-    document.documentElement.append(host);
+    const isOpen = () => host.isConnected && dialog.matches(':popover-open');
 
-    const close = () => dialog.hidePopover();
-    const toggle = () => dialog.togglePopover();
+    const close = () => {
+        if (isOpen()) dialog.hidePopover();
+    };
 
     const render = ({
         available,
@@ -60,10 +63,10 @@ export function createDownloadPanel(onDownload: () => void) {
         total = 0,
         message = '',
         warning: warningText = '',
-    }: { available: boolean; bookTitle: string } & Partial<ExportView>) => {
+    }: PanelView) => {
         const completed = stage === 'completed';
         const failed = stage === 'failed';
-        const indeterminate = stage === 'preparing' || stage === 'images' || stage === 'packaging';
+        const indeterminate = running && (stage !== 'chapters' || !total);
         const title = available && bookTitle ? bookTitle : 'Download a book';
         if (heading.textContent !== title) heading.textContent = title;
         if (dialog.dataset.stage !== stage) dialog.dataset.stage = stage;
@@ -85,14 +88,16 @@ export function createDownloadPanel(onDownload: () => void) {
                       ? 'Download again'
                       : 'Download EPUB';
         if (button.textContent !== label) button.textContent = label;
-        button.disabled = !available || disabled;
+        button.toggleAttribute('disabled', !available || disabled);
         button.toggleAttribute('data-running', running);
-        if (failed) button.setAttribute('aria-describedby', 'status');
-        else button.removeAttribute('aria-describedby');
+        if (failed && !button.hasAttribute('aria-describedby'))
+            button.setAttribute('aria-describedby', 'status');
+        else if (!failed) button.removeAttribute('aria-describedby');
         if (warning.textContent !== warningText) warning.textContent = warningText;
-        warning.hidden = !warningText;
+        warning.toggleAttribute('hidden', !warningText);
 
-        progress.hidden = !running && !failed && !completed;
+        progress.toggleAttribute('hidden', !running && !failed && !completed);
+        if (progress.hidden) return;
         const max = total || 1;
         const value = completed ? max : done;
         if (indeterminate) {
@@ -108,12 +113,22 @@ export function createDownloadPanel(onDownload: () => void) {
                   : total
                     ? done + ' of ' + total + ' chapters'
                     : '';
-            if (text) progress.setAttribute('aria-valuetext', text);
-            else progress.removeAttribute('aria-valuetext');
+            if (text && progress.getAttribute('aria-valuetext') !== text)
+                progress.setAttribute('aria-valuetext', text);
+            else if (!text) progress.removeAttribute('aria-valuetext');
         }
     };
 
+    const open = (view: PanelView) => {
+        if (!host.isConnected) document.documentElement.append(host);
+        render(view);
+        if (!isOpen()) dialog.showPopover();
+    };
+
+    // Keep reader shortcuts and click handlers from reacting to panel interactions.
+    dialog.addEventListener('click', (event) => event.stopPropagation());
+    dialog.addEventListener('keydown', (event) => event.stopPropagation());
     closeButton.addEventListener('click', close);
     button.addEventListener('click', onDownload);
-    return { close, render, toggle };
+    return { open, close, isOpen, render };
 }

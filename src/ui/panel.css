@@ -1,8 +1,20 @@
+:host {
+    all: initial !important;
+    direction: ltr !important;
+}
+
 main {
+    direction: ltr;
+    text-align: start;
     color-scheme: light dark;
     --muted: light-dark(#5e6879, #b9c4d5);
     --line: light-dark(#eaedf2, #344053);
     --blue: light-dark(#1763d4, #2b70dc);
+    --button-hover: light-dark(#1157bd, #245fbc);
+    --cancel-background: light-dark(#f0f5ff, #34445d);
+    --cancel-hover: light-dark(#e6efff, #3b506d);
+    --cancel-text: light-dark(#244a85, #d5e5ff);
+    --cancel-border: light-dark(#d9e4f5, #50647f);
     --success: light-dark(#16734f, #7be4b3);
     box-sizing: border-box;
     position: fixed;
@@ -12,10 +24,11 @@ main {
     border: 1px solid var(--line);
     border-radius: 15px;
     box-shadow: 0 8px 30px #17203330;
-    width: min(300px, calc(100vw - 24px));
-    min-height: min(280px, calc(100vh - 26px));
-    max-height: calc(100vh - 26px);
+    width: min(300px, calc(100dvw - 24px));
+    min-height: min(280px, calc(100dvh - 26px));
+    max-height: calc(100dvh - 26px);
     overflow: auto;
+    overscroll-behavior: contain;
     font:
         14px/1.45 system-ui,
         sans-serif;
@@ -54,6 +67,7 @@ h1 {
 }
 
 button {
+    appearance: none;
     font: inherit;
     cursor: pointer;
 }
@@ -71,17 +85,14 @@ button:focus-visible {
     border: 0;
     border-radius: 50%;
     background: transparent;
-    color: #485369;
-}
-.close:focus-visible {
-    outline: none;
+    color: light-dark(#485369, #c7d1df);
 }
 .close::before {
     content: '';
     position: absolute;
     inset: 5px;
     border-radius: inherit;
-    background: #e9edf3;
+    background: light-dark(#e9edf3, #344053);
 }
 .close::after {
     content: '';
@@ -93,10 +104,10 @@ button:focus-visible {
         linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%);
 }
 .close:hover::before {
-    background: #dbe2ec;
+    background: light-dark(#dbe2ec, #46556b);
 }
 .close:focus-visible::before {
-    background: #c7d1df;
+    background: light-dark(#c7d1df, #46556b);
 }
 
 .download {
@@ -180,15 +191,15 @@ main[data-stage='completed'] #status {
     font-weight: 650;
 }
 .download-button:hover:not(:disabled) {
-    background: #1157bd;
+    background: var(--button-hover);
 }
 .download-button[data-running] {
-    border-color: #d9e4f5;
-    background: #f0f5ff;
-    color: #244a85;
+    border-color: var(--cancel-border);
+    background: var(--cancel-background);
+    color: var(--cancel-text);
 }
 .download-button[data-running]:hover:not(:disabled) {
-    background: #e6efff;
+    background: var(--cancel-hover);
 }
 .download-button:disabled {
     opacity: 0.55;
@@ -197,11 +208,8 @@ main[data-stage='completed'] #status {
 
 main[data-stage='failed'] #status {
     color: light-dark(#a02534, #ffa6ae);
-    font-size: 12px;
-    overflow-wrap: anywhere;
 }
 .resource-warning {
     color: var(--muted);
     font-size: 12px;
 }
-

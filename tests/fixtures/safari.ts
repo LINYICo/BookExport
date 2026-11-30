@@ -6,10 +6,93 @@ import {
     rewriteChapterLinks,
 } from '../../src/epub/document.ts';
 import { rewriteCss } from '../../src/epub/css.ts';
+import { createDownloadPanel } from '../../src/ui/panel.ts';
 import { decodeContentShards, decodeStyleShard } from '../../src/weread/protocol.ts';
 import { EPUB_SHARDS, CSS_SHARD } from './epub-shards.ts';
 
+function check(condition: unknown, message: string) {
+    if (!condition) throw new Error(message);
+}
+
+function testDownloadPanel() {
+    // Inspect the closed shadow root without exposing a production test API.
+    const attachShadow = Element.prototype.attachShadow;
+    let shadow: ShadowRoot | undefined;
+    let panel: ReturnType<typeof createDownloadPanel>;
+    let downloads = 0;
+    Element.prototype.attachShadow = function (init) {
+        const root = attachShadow.call(this, init);
+        shadow = root;
+        return root;
+    };
+    try {
+        panel = createDownloadPanel(() => downloads++);
+    } finally {
+        Element.prototype.attachShadow = attachShadow;
+    }
+
+    if (!shadow) throw new Error('Download panel has no shadow root');
+    const { host } = shadow;
+    const dialog = shadow.querySelector('main');
+    const button = shadow.querySelector<HTMLButtonElement>('.download-button');
+    const status = shadow.querySelector<HTMLElement>('#status');
+    const progress = shadow.querySelector('progress');
+    if (!dialog || !button || !status || !progress) throw new Error('Panel controls are missing');
+    const view = { available: true, bookTitle: 'Safari Fixture' };
+    try {
+        check(host.shadowRoot === null, 'The download panel must use a closed shadow root');
+        check(!host.isConnected && !panel.isOpen(), 'The unused panel must remain detached');
+        panel.open(view);
+        check(panel.isOpen() && dialog.matches(':popover-open'), 'Native popover did not open');
+        check(getComputedStyle(dialog).display === 'flex', 'Popover styles were not applied');
+        check(!button.disabled && progress.hidden, 'Incorrect idle controls');
+        check(shadow.querySelector('.ebook')?.textContent === 'EPUB', 'Book preview is missing');
+        let leakedClick = false;
+        const pageClick = () => {
+            leakedClick = true;
+        };
+        document.addEventListener('click', pageClick);
+        try {
+            button.click();
+            check(downloads === 1, 'Download button did not trigger its callback');
+            check(!leakedClick, 'Panel click reached the reader');
+        } finally {
+            document.removeEventListener('click', pageClick);
+        }
+        panel.render({
+            ...view,
+            stage: 'preparing',
+            running: true,
+            message: 'Preparing download',
+        });
+        check(!progress.hidden && !progress.hasAttribute('value'), 'Expected indeterminate progress');
+        panel.render({ ...view, stage: 'chapters', running: true, done: 2, total: 5 });
+        check(progress.value === 2 && progress.max === 5, 'Incorrect chapter progress');
+        check(status.textContent === '2 of 5 chapters', 'Chapter status is missing');
+        panel.render({ ...view, stage: 'cancelling', running: true, disabled: true });
+        check(button.disabled && !progress.hasAttribute('value'), 'Incorrect cancellation state');
+        panel.render({ ...view, stage: 'failed', message: 'Retry this download' });
+        check(!button.disabled && button.textContent === 'Retry download', 'Retry is unavailable');
+        panel.close();
+        panel.open({
+            ...view,
+            stage: 'completed',
+            total: 5,
+            message: 'EPUB sent to downloads',
+        });
+        check(button.textContent === 'Download again' && progress.value === 5, 'Completion was lost');
+        panel.close();
+        host.remove();
+        panel.open(view);
+        check(panel.isOpen() && host.isConnected, 'Detached panel could not reopen');
+    } finally {
+        panel.close();
+        host.remove();
+    }
+}
+
 export async function buildFixture() {
+    testDownloadPanel();
     const parsed = parseChapter(
         decodeContentShards(...EPUB_SHARDS),
         'https://weread.qq.com/web/reader/fixture',

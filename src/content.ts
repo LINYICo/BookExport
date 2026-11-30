@@ -7,12 +7,16 @@ let readerPath = readerKey();
 let panel: ReturnType<typeof createDownloadPanel> | undefined;
 let exporter: ReturnType<typeof createEbookExport> | undefined;
 
-function publish() {
-    panel?.render({
+function view() {
+    return {
         available: readerPath.startsWith('/web/reader/'),
         bookTitle: document.title.replace(/\s*[-–—|｜]\s*\u5fae\u4fe1\u8bfb\u4e66\s*$/, '').trim(),
         ...exporter?.viewState(),
-    });
+    };
+}
+
+function publish() {
+    if (panel?.isOpen()) panel.render(view());
 }
 
 browser.runtime.onMessage.addListener((message, sender) => {
@@ -24,7 +28,13 @@ browser.runtime.onMessage.addListener((message, sender) => {
         message.type !== 'TOGGLE_DOWNLOAD_PANEL'
     )
         return;
+    syncReader();
     panel ??= createDownloadPanel(() => {
+        if (readerPath !== readerKey()) {
+            resetReader();
+            return;
+        }
+        if (!readerPath.startsWith('/web/reader/')) return;
         if (!exporter) {
             const task = createEbookExport({
                 win: window,
@@ -38,8 +48,8 @@ browser.runtime.onMessage.addListener((message, sender) => {
         }
         exporter.toggle();
     });
-    panel.toggle();
-    publish();
+    if (panel.isOpen()) panel.close();
+    else panel.open(view());
 });
 
 function resetReader() {
@@ -48,7 +58,6 @@ function resetReader() {
     readerPath = readerKey();
     exporter = undefined;
     if (previous?.viewState().running) previous.toggle();
-    publish();
 }
 
 function syncReader() {

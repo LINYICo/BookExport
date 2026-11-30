@@ -16,6 +16,7 @@
 - Verify release contents against the manifest, validate transfer limits before allocation, and correct the native Safari image fixture.
 - Keep the download panel central to the export workflow, use native progress controls, and display actionable download states.
 - Generate EPUB 3 only, simplify macOS filenames, and remove unused resource counters.
+- Refine the native Safari download popover, render only while open, isolate reader interactions, and exercise the panel in the WebKit smoke test.
 
 ## v0.4.8 - 2026-11-29
 
