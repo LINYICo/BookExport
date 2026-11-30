@@ -32,7 +32,7 @@ export async function buildFixture() {
     ).join('');
     if (!source.includes('Illustration') || source.includes('<script'))
         throw new Error('Chapter sanitation failed');
-    const css = rewriteCss(decodeStyleShard(CSS_SHARD), resolve, false);
+    const css = rewriteCss(decodeStyleShard(CSS_SHARD), resolve, false, () => {});
     const png = Uint8Array.fromBase64(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfXcAAAAASUVORK5CYII=',
     );

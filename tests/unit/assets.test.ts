@@ -440,3 +440,11 @@ test('restoring a budget-limited image restores its own decoration', async (t) =
     assert.equal(queue.path('image', base), '../images/image_2.png');
     assert.equal(queue.path('decoration', base), '../images/image_1.png');
 });
+
+test('An already cancelled read rejects even when the response has no body', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(readBounded(new Response(null), 10, controller.signal), {
+        name: 'AbortError',
+    });
+});

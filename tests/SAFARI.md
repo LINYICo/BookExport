@@ -18,4 +18,4 @@ Load extension/ through Safari Settings > Developer > Add Temporary Extension. T
 - Inspect the background service worker after suspension or disconnection; verify a new export works and a failed request does not hang.
 - Verify that the EPUB appears in Safari Downloads. A completed panel alone is not proof of a successful download.
 
-The browser automation session is separate from the user's Safari profile. Full extension acceptance remains a manual release gate; do not claim it has passed based only on the Node or WebDriver smoke tests.
+The hosted CI runner may use an older macOS version. The browser automation session is separate from the user's Safari profile. Full extension acceptance remains a manual release gate; do not claim it has passed based only on the Node or WebDriver smoke tests.

@@ -4,7 +4,7 @@ BookExport is a Safari Web Extension for macOS 27+ that exports WeRead books as 
 
 ## Install
 
-1. Download BookExport.zip from [GitHub Releases](https://github.com/LINYICo/BookExport/releases) and extract it.
+1. Use a Safari-compatible release (0.5.0 or later) from [GitHub Releases](https://github.com/LINYICo/BookExport/releases), or build from main with pnpm release. Extract BookExport.zip.
 2. Use Safari 27 or later. Enable developer features in Safari Settings > Advanced.
 3. In Safari Settings > Developer, choose Add Temporary Extension and select the extracted folder containing manifest.json. Authorize unsigned extensions if prompted.
 4. Grant the extension access to WeRead and the supported resource hosts when prompted.
@@ -36,7 +36,7 @@ TypeScript, Rolldown, Oxlint, and Oxfmt are tracked at latest with a committed l
 
 Load the generated extension/ folder as a temporary extension. Watch mode rebuilds the scripts and static resources; reload the extension and reader after changes. Use Safari Web Inspector to debug the content and background scripts.
 
-The Node tests preserve the original protocol vectors, validate resource policy and cancellation, and run EPUBCheck on generated books. GitHub Actions runs source and EPUB checks on macOS. For real WebKit validation and temporary-extension acceptance, follow [Safari testing](tests/SAFARI.md). The hosted CI job does not claim to exercise a real temporary extension.
+The Node tests preserve the original protocol vectors, validate resource policy and cancellation, and run EPUBCheck on generated books. GitHub Actions runs source and EPUB checks on macOS. For real WebKit validation and temporary-extension acceptance, follow [Safari testing](tests/SAFARI.md). The hosted macOS CI job checks the build and EPUB output, but its runner version may differ from macOS 27. Real extension acceptance requires Safari 27+ on macOS 27+.
 
 Run pnpm release to run the checks and package BookExport.zip. Update package.json and CHANGELOG.md before releasing. Use jq to inspect JSON configuration and test responses.
 

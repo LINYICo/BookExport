@@ -126,6 +126,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         centrals.push(central);
 
         offset += local.length + fileData.length;
+        if (centrals.length % 32 === 0) await yieldTask(signal);
     }
 
     const centralSize = centrals.reduce((sum, c) => sum + c.length, 0);

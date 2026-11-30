@@ -14,6 +14,8 @@ jobs:
         timeout-minutes: 15
         steps:
             - uses: actions/checkout@v7.0.1
+            - name: Install native development tools
+              run: brew install epubcheck jq
             - name: Resolve latest stable Node.js
               id: node
               run: |
@@ -25,8 +27,6 @@ jobs:
             - uses: pnpm/action-setup@v6.1.1
               with:
                   version: latest
-            - name: Install native development tools
-              run: brew install epubcheck jq
             - name: Install locked dependencies
               run: pnpm install --frozen-lockfile
             - name: Verify toolchain

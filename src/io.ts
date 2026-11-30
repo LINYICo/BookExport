@@ -1,6 +1,10 @@
 export class ByteLimitError extends Error {}
 
 export async function readBounded(response: Response, limit: number, signal: AbortSignal) {
+    if (signal.aborted) {
+        void response.body?.cancel().catch(() => {});
+        signal.throwIfAborted();
+    }
     const declared = Number(response.headers.get('content-length'));
     if (declared > limit) {
         void response.body?.cancel().catch(() => {});

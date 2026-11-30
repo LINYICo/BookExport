@@ -102,3 +102,33 @@ test('Cancelling a Safari transfer aborts the background request', async () => {
     await assert.rejects(pending, { name: 'AbortError' });
     assert.equal(backgroundSignal?.aborted, true);
 });
+
+test('A disconnected background port does not leave a pending transfer', async () => {
+    const [client, server] = ports();
+    serveResource(server, async () => ({ status: 'downloaded', data: new Uint8Array(10) }));
+    const pending = receiveResource(client, url, 10, new AbortController().signal);
+    server.disconnect();
+    assert.deepEqual(await pending, { status: 'unavailable' });
+});
+
+test('Safari JSON ports reject a malformed size before allocating a buffer', async () => {
+    const [client, server] = ports();
+    server.onMessage.addListener(() => server.postMessage({ status: 'downloaded', size: 11 }));
+    assert.deepEqual(await receiveResource(client, url, 10, new AbortController().signal), {
+        status: 'unavailable',
+    });
+});
+
+test('An already cancelled transfer closes its port without requesting a resource', async () => {
+    const [client, server] = ports();
+    let requested = false;
+    server.onMessage.addListener(() => {
+        requested = true;
+    });
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(receiveResource(client, url, 10, controller.signal), {
+        name: 'AbortError',
+    });
+    assert.equal(requested, false);
+});

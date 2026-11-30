@@ -9,6 +9,7 @@ import {
 
 export const resourcePort = 'book-resource';
 export const chunkSize = 256 * 1024;
+const transferTimeout = 30000;
 
 // Request one chunk at a time so neither process queues a complete Base64 copy.
 export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResource) {
@@ -17,7 +18,15 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
     let bytes: Uint8Array<ArrayBuffer> | undefined;
     let offset = 0;
 
+    const deadline = setTimeout(() => {
+        stop();
+        port.disconnect();
+    }, transferTimeout + 5000);
+
     function stop() {
+        clearTimeout(deadline);
+        port.onMessage.removeListener(receive);
+        port.onDisconnect.removeListener(stop);
         controller.abort();
         bytes = undefined;
     }
@@ -53,8 +62,7 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
         }
     }
 
-    port.onDisconnect.addListener(stop);
-    port.onMessage.addListener((message) => {
+    function receive(message: unknown) {
         if (!started) {
             started = true;
             void start(message);
@@ -66,7 +74,10 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
         offset = end;
         if (offset === bytes.length) bytes = undefined;
         post({ chunk });
-    });
+    }
+
+    port.onDisconnect.addListener(stop);
+    port.onMessage.addListener(receive);
 }
 
 export async function receiveResource(
@@ -83,7 +94,7 @@ export async function receiveResource(
             let offset = 0;
             const cancel = () => reject(signal.reason);
             const unavailable = () => resolve({ status: 'unavailable' });
-            const timeout = setTimeout(() => resolve({ status: 'timeout' }), 30000);
+            const timeout = setTimeout(() => resolve({ status: 'timeout' }), transferTimeout);
 
             function next() {
                 try {
@@ -120,11 +131,10 @@ export async function receiveResource(
                 )
                     return unavailable();
                 try {
-                    const chunk = Uint8Array.fromBase64(message.chunk, {
-                        lastChunkHandling: 'strict',
-                    });
-                    if (chunk.length !== length) return unavailable();
-                    bytes.set(chunk, offset);
+                    const { read, written } = bytes
+                        .subarray(offset, offset + length)
+                        .setFromBase64(message.chunk, { lastChunkHandling: 'strict' });
+                    if (read !== message.chunk.length || written !== length) return unavailable();
                 } catch {
                     return unavailable();
                 }

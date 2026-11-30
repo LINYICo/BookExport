@@ -7,6 +7,8 @@
 - Preserve the WeRead protocol, chapter styles, resource budgets, and native ZIP writer.
 - Replace the previous browser-specific tooling with macOS CI, Homebrew EPUBCheck and jq, and Safari validation.
 - Use system fonts and remove unused platform-specific assets.
+- Bound stalled resource transfers, decode Base64 chunks in place, and test cancellation and disconnection.
+- Yield during ZIP assembly even when all entries are small; strengthen the Safari fixture and clarify the release requirements.
 
 ## v0.4.8 - 2026-11-29
 
