@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createAssetQueue } from '../../src/assets.ts';
 import { readBounded } from '../../src/io.ts';
 import {
+    downloadResource,
     httpsURL,
     resourceFormat,
     resourceURL,
@@ -467,4 +468,80 @@ test('A resource exceeding its limit rejects without waiting for stream cancella
     });
     const signal = new AbortController().signal;
     await assert.rejects(readBounded(new Response(stream), 4, signal), /size limit/);
+});
+
+test('resource rate limits stop queued and future downloads', async () => {
+    const seen: string[] = [];
+    const queue = createAssetQueue(
+        async (url) => {
+            seen.push(url);
+            return { status: 'rate-limited' };
+        },
+        new AbortController().signal,
+        () => 0,
+        { concurrency: 1 },
+    );
+    await queue.add(['first.png', 'second.png'], base);
+    await queue.add(['third.png'], base);
+    await queue.drain();
+    assert.equal(seen.length, 1);
+    assert.equal(queue.result().unavailable, 3);
+    assert.equal(queue.result().rateLimited, true);
+});
+
+test('invalid resource concurrency fails immediately', () => {
+    assert.throws(
+        () =>
+            createAssetQueue(
+                async () => ({ status: 'unavailable' }),
+                new AbortController().signal,
+                () => 0,
+                { concurrency: 0 },
+            ),
+        RangeError,
+    );
+});
+
+test('HTTP throttling is reported without retrying resource requests', async (t) => {
+    const originalFetch = globalThis.fetch;
+    t.after(() => {
+        globalThis.fetch = originalFetch;
+    });
+    for (const status of [429, 503]) {
+        let calls = 0;
+        globalThis.fetch = async () => {
+            calls++;
+            return new Response(null, { status });
+        };
+        const result = await downloadResource(base, 1024, new AbortController().signal);
+        assert.deepEqual(result, { status: 'rate-limited' });
+        assert.equal(calls, 1);
+    }
+});
+
+test('released reservations fill unused slots before cooldown ends', async (t) => {
+    const controller = new AbortController();
+    t.after(() => controller.abort());
+    let started = 0;
+    let releaseFirst!: () => void;
+    const first = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+    });
+    const queue = createAssetQueue(
+        async () => {
+            started++;
+            if (started === 1) await first;
+            return { status: 'downloaded', data: png };
+        },
+        controller.signal,
+        () => 60000,
+        { budget: 40, maxResource: 16, concurrency: 2 },
+    );
+    await queue.add(['first.png', 'second.png'], base);
+    assert.equal(started, 1);
+    releaseFirst();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(started, 2);
+    await queue.drain();
+    assert.equal(queue.result().assets.length, 2);
 });

@@ -11,6 +11,7 @@ export interface Chapter {
     sections?: { id: number; title: string }[];
 }
 export class ExportError extends Error {}
+export class StopExportError extends ExportError {}
 
 export interface Book {
     bookId: string;
@@ -168,6 +169,7 @@ export function createWeReadClient(
     shardDelay: () => number,
 ) {
     async function request(url: string, body?: object) {
+        signal.throwIfAborted();
         const deadline = AbortSignal.timeout(requestTimeoutMs);
         const requestSignal = AbortSignal.any([signal, deadline]);
         const options: RequestInit = { credentials: 'same-origin', signal: requestSignal };
@@ -181,14 +183,33 @@ export function createWeReadClient(
             if (!response.ok) {
                 void response.body?.cancel().catch(() => {});
                 if (response.status === 401)
-                    throw new ExportError(
+                    throw new StopExportError(
                         'Your WeRead session expired. Sign in again, then retry.',
                     );
                 if (response.status === 403)
-                    throw new ExportError(
+                    throw new StopExportError(
                         'WeRead denied access. Check that you can read this book.',
                     );
 
+                if (response.status === 429 || response.status === 503) {
+                    const retryAfter = response.headers.get('Retry-After');
+                    const seconds =
+                        retryAfter && /^\d+$/.test(retryAfter)
+                            ? Number(retryAfter)
+                            : retryAfter
+                              ? Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000)
+                              : NaN;
+                    const delay =
+                        Number.isSafeInteger(seconds) && seconds > 0
+                            ? 'Wait at least ' + seconds + ' seconds before retrying.'
+                            : 'Wait a few minutes before retrying.';
+                    throw new StopExportError(
+                        'WeRead is temporarily unavailable or limiting requests (HTTP ' +
+                            response.status +
+                            '). ' +
+                            delay,
+                    );
+                }
                 throw new ExportError('WeRead request failed with HTTP ' + response.status + '.');
             }
             return new TextDecoder().decode(
@@ -232,8 +253,9 @@ export function createWeReadClient(
                 await wait(delay, signal);
                 try {
                     await request('/web/login/renewal', { rq: '%2Fweb%2Fbook%2Fread', ql: false });
-                } catch {
+                } catch (error) {
                     signal.throwIfAborted();
+                    if (error instanceof StopExportError) throw error;
                 }
             }
             try {
@@ -300,8 +322,9 @@ export function createWeReadClient(
             let text: string;
             try {
                 text = await shard('/web/book/chapter/e_2', params(book, chapter, true));
-            } catch {
+            } catch (error) {
                 signal.throwIfAborted();
+                if (error instanceof StopExportError) throw error;
                 return { status: 'request' } as const;
             }
             try {

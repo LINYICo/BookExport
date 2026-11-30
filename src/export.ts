@@ -10,7 +10,7 @@ import {
 } from './epub/document.ts';
 import { resourceURL, type FetchAsset, type ResourceReference } from './resource.ts';
 import { wait, yieldTask } from './io.ts';
-import { createWeReadClient, ExportError } from './weread/client.ts';
+import { createWeReadClient, ExportError, StopExportError } from './weread/client.ts';
 
 type Stage =
     | 'idle'
@@ -84,6 +84,8 @@ export function createEbookExport({
     requestTimeoutMs = 20000,
     fetchAsset = async () => ({ status: 'unavailable' }),
 }: Options) {
+    if (!Number.isSafeInteger(resourceConcurrency) || resourceConcurrency < 1)
+        throw new RangeError('Resource concurrency must be a positive integer.');
     let state: State = { stage: 'idle', message: '' };
     let controller: AbortController | undefined;
     let done = 0;
@@ -150,8 +152,9 @@ export function createEbookExport({
                     try {
                         const fresh = await client.reader(readerUrl);
                         if (fresh.bookId === book.bookId && fresh.psvts) book.psvts = fresh.psvts;
-                    } catch {
+                    } catch (error) {
                         signal.throwIfAborted();
+                        if (error instanceof StopExportError) throw error;
                     }
                 }
                 const source = await client.chapter(book, chapter);
@@ -185,8 +188,10 @@ export function createEbookExport({
                 const references = discoverResources(parsed.base, (resolve, use) =>
                     chapterResources(body, parsed.embeddedCss, resolve, use),
                 );
-                await queue.add(references, parsed.base);
-                const style = await client.css(book, chapter);
+                const [, style] = await Promise.all([
+                    queue.add(references, parsed.base),
+                    wait(shardDelayMs(), signal).then(() => client.css(book, chapter)),
+                ]);
                 if (style.status !== 'ok') {
                     chapterStyles.push(undefined);
                     continue;
@@ -302,7 +307,7 @@ export function createEbookExport({
             const stylesheetMissing =
                 chapterStyles.includes(undefined) &&
                 (fallbackStyle === undefined || stylesheetIndices.size > 1);
-            const { assets, unavailable, omitted } = queue.result(usedPaths);
+            const { assets, unavailable, omitted, rateLimited } = queue.result(usedPaths);
             queue.discardUnused(usedPaths);
             const chapterLanguages = new Set(
                 chapters.map(({ language }) => language).filter(Boolean),
@@ -344,6 +349,7 @@ export function createEbookExport({
                 stylesheetMissing ? 'The book stylesheet could not be loaded.' : '',
                 unavailable ? unavailable + ' resources unavailable.' : '',
                 omitted ? 'Some unsupported resource references were removed.' : '',
+                rateLimited ? 'Resource downloads stopped after a server rate limit.' : '',
             ]
                 .filter(Boolean)
                 .join(' ');

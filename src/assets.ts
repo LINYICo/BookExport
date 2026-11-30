@@ -38,6 +38,8 @@ export function createAssetQueue(
         transferOverhead = 0,
     } = {},
 ) {
+    if (!Number.isSafeInteger(concurrency) || concurrency < 1)
+        throw new RangeError('Resource concurrency must be a positive integer.');
     const jobs = new Map<string, Job>();
     const pending: Job[] = [];
     const active = new Set<Promise<void>>();
@@ -46,6 +48,7 @@ export function createAssetQueue(
     let retained = 0;
     let reserved = 0;
     let draining = false;
+    let rateLimited = false;
     const noMoreRequests = new AbortController();
     const pacing = AbortSignal.any([signal, noMoreRequests.signal]);
 
@@ -55,6 +58,12 @@ export function createAssetQueue(
 
     function pump() {
         if (signal.aborted) return;
+        if (rateLimited) {
+            for (const job of pending) job.status = 'rate-limited';
+            pending.length = 0;
+            noMoreRequests.abort();
+            return;
+        }
         while (active.size < concurrency && pending.length) {
             const free = budget - retained - reserved;
             const limit = allowance(free);
@@ -83,15 +92,18 @@ export function createAssetQueue(
         try {
             const result = await fetchAsset(job.url, limit, signal);
             signal.throwIfAborted();
-            if (result.status !== 'downloaded') job.status = result.status;
-            else if (result.data.length > limit) job.status = 'limit';
+            if (result.status !== 'downloaded') {
+                job.status = result.status;
+                if (result.status === 'rate-limited') {
+                    rateLimited = true;
+                    pump();
+                }
+            } else if (result.data.length > limit) job.status = 'limit';
             else {
                 const kind = resourceFormat(result.data);
                 if (
                     !kind ||
-                    ![...job.kinds].some((expected) =>
-                        matchesKind(kind.mediaType, expected),
-                    )
+                    ![...job.kinds].some((expected) => matchesKind(kind.mediaType, expected))
                 ) {
                     if (kind) job.mismatchedType = kind.mediaType;
                     job.status = 'unsupported';
@@ -110,6 +122,8 @@ export function createAssetQueue(
         } finally {
             if (job.status === 'limit' && limit < maxResource) job.limitedAt = limit;
             reserved -= reservation;
+            // Fill a previously unused slot without waiting for this slot's cooldown.
+            if (pending.length && active.size < concurrency) queueMicrotask(pump);
         }
         if (!pacing.aborted) await wait(resourceDelayMs(), pacing).catch(() => {});
     }
@@ -150,8 +164,11 @@ export function createAssetQueue(
             }
             const job = existing ?? { url, index: jobs.size + 1, kinds: new Set([kind]) };
             jobs.set(url, job);
-            pending.push(job);
-            pump();
+            if (rateLimited) job.status = 'rate-limited';
+            else {
+                pending.push(job);
+                pump();
+            }
         }
     }
 
@@ -181,7 +198,7 @@ export function createAssetQueue(
             )
                 unavailable++;
         }
-        return { assets, unavailable, omitted };
+        return { assets, unavailable, omitted, rateLimited };
     }
 
     function discardUnused(usedPaths: ReadonlySet<string>) {
@@ -199,6 +216,7 @@ export function createAssetQueue(
     ) {
         for (let pass = 0; pass < 2; pass++) {
             signal.throwIfAborted();
+            if (rateLimited) return;
             if (
                 ![...jobs.values()].some(
                     (job) => job.status === 'limit' && job.limitedAt !== undefined,
@@ -234,6 +252,7 @@ export function createAssetQueue(
             }
             let retried = false;
             for (const job of jobs.values()) {
+                if (rateLimited) return;
                 const limit = allowance(budget - retained);
                 if (
                     job.status !== 'limit' ||
@@ -262,6 +281,7 @@ export function createAssetQueue(
                 );
                 discardUnused(restored);
                 for (const [job, previous] of released) {
+                    if (rateLimited) return;
                     if (!restored.has('../' + previous.href)) continue;
                     const limit = allowance(budget - retained);
                     if (limit === 0) {

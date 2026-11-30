@@ -882,3 +882,22 @@ test('stylesheet requests distinguish empty styles, retrieval failures, bad chec
     controller.abort();
     await assert.rejects(client.css(book, chapter), { name: 'AbortError' });
 });
+
+test('explicit server throttling stops requests and preserves Retry-After', async (t) => {
+    const originalFetch = globalThis.fetch;
+    t.after(() => {
+        globalThis.fetch = originalFetch;
+    });
+    let calls = 0;
+    globalThis.fetch = async () => {
+        calls++;
+        return new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
+    };
+    const client = createWeReadClient(new AbortController().signal, 1000, [1, 1], () => 0);
+    const book = { bookId: '1', title: 'Fixture', author: '', psvts: 'fixture' };
+    const chapter = { chapterUid: 1 };
+    await assert.rejects(client.chapter(book, chapter), /Wait at least 120 seconds/);
+    assert.equal(calls, 1);
+    await assert.rejects(client.css(book, chapter), /Wait at least 120 seconds/);
+    assert.equal(calls, 2);
+});

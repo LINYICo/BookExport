@@ -17,6 +17,7 @@
 - Keep the download panel central to the export workflow, use native progress controls, and display actionable download states.
 - Generate EPUB 3 only, simplify macOS filenames, and remove unused resource counters.
 - Refine the native Safari download popover, render only while open, isolate reader interactions, and exercise the panel in the WebKit smoke test.
+- Overlap stylesheet retrieval with resource discovery, apply the shard interval to stylesheets, fill unused resource slots when reservations are released, and stop further requests on explicit server throttling.
 
 ## v0.4.8 - 2026-11-29
 

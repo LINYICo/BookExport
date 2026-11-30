@@ -15,7 +15,7 @@ Temporary extensions are removed by Safari when it quits or after 24 hours. Load
 
 Sign in to WeRead, open a book, and click BookExport in the Safari toolbar. Select Download EPUB. The download panel displays the current stage and chapter progress. You can close and reopen it to check progress, cancel, retry, or download again. Keep the reader tab open until the EPUB is sent to Safari Downloads.
 
-BookExport exports EPUB-format books as EPUB 3 only. Unavailable images are replaced with placeholders and counted in the result. Resource requests use scoped HTTPS hosts, omit credentials, reject redirects, and have bounded sizes.
+BookExport exports EPUB-format books as EPUB 3 only. Unavailable images are replaced with placeholders and counted in the result. Resource requests use scoped HTTPS hosts, omit credentials, reject redirects, and have bounded sizes. Chapter requests remain sequential. Explicit server throttling stops the affected download requests; WeRead Retry-After guidance is shown to the user.
 
 ## Development
 

@@ -12,7 +12,8 @@ export type ResourceFailure =
     | 'limit'
     | 'unsupported'
     | 'policy'
-    | 'cancelled';
+    | 'cancelled'
+    | 'rate-limited';
 export type ResourceResponse =
     | { status: 'downloaded'; data: Uint8Array<ArrayBuffer> }
     | { status: ResourceFailure };
@@ -84,9 +85,15 @@ export function resourceRequest(value: unknown) {
 }
 
 export function isResourceFailure(status: unknown): status is ResourceFailure {
-    return ['unavailable', 'timeout', 'limit', 'unsupported', 'policy', 'cancelled'].some(
-        (failure) => failure === status,
-    );
+    return [
+        'unavailable',
+        'timeout',
+        'limit',
+        'unsupported',
+        'policy',
+        'cancelled',
+        'rate-limited',
+    ].includes(status as ResourceFailure);
 }
 
 export async function downloadResource(
@@ -113,6 +120,10 @@ export async function downloadResource(
         ) {
             void response.body?.cancel().catch(() => {});
             return { status: 'policy' };
+        }
+        if (response.status === 429 || response.status === 503) {
+            void response.body?.cancel().catch(() => {});
+            return { status: 'rate-limited' };
         }
         if (!response.ok || !response.body) {
             void response.body?.cancel().catch(() => {});
