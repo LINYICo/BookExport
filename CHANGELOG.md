@@ -11,6 +11,8 @@
 - Yield during ZIP assembly even when all entries are small; strengthen the Safari fixture and clarify the release requirements.
 - Consolidate port cleanup, validate chunk offsets, account for temporary transfer allocations, and cancel exports on page exit.
 - Simplify build targets and run independent source checks in macOS CI.
+- Skip unnecessary CSS declaration rewrites, release chapter indexes before packaging, and make bounded reads reject promptly even if stream cancellation stalls.
+- Resolve Latest development tools in CI and show formatting corrections when checks fail.
 
 ## v0.4.8 - 2026-11-29
 

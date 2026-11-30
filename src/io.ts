@@ -19,18 +19,22 @@ export async function readBounded(response: Response, limit: number, signal: Abo
     signal.addEventListener('abort', cancel, { once: true });
     const chunks: Uint8Array<ArrayBuffer>[] = [];
     let size = 0;
+    let complete = false;
     try {
         while (true) {
             signal.throwIfAborted();
             const chunk = await reader.read();
-            if (chunk.done) break;
+            if (chunk.done) {
+                complete = true;
+                break;
+            }
             size += chunk.value.byteLength;
             if (size > limit) throw new ByteLimitError('Response exceeds the size limit.');
             chunks.push(chunk.value);
         }
     } finally {
         signal.removeEventListener('abort', cancel);
-        await reader.cancel().catch(() => {});
+        if (!complete) void reader.cancel().catch(() => {});
         reader.releaseLock();
     }
     signal.throwIfAborted();

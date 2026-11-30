@@ -465,3 +465,14 @@ test('resource reservations include temporary transport memory', async () => {
     assert.deepEqual(limits, [8, 6]);
     assert.equal(queue.result().assets.length, 1);
 });
+
+test('A resource exceeding its limit rejects without waiting for stream cancellation', async () => {
+    const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+        start(controller) {
+            controller.enqueue(new Uint8Array(8));
+        },
+        cancel: () => new Promise<void>(() => {}),
+    });
+    const signal = new AbortController().signal;
+    await assert.rejects(readBounded(new Response(stream), 4, signal), /size limit/);
+});

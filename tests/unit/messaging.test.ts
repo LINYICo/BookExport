@@ -53,7 +53,8 @@ test('Safari JSON ports preserve bytes across chunk boundaries', async () => {
     const [client, server] = ports();
     const data = Uint8Array.from({ length: chunkSize * 2 + 7 }, (_, i) => i % 251);
     serveResource(server, async () => ({ status: 'downloaded', data }));
-    const result = await receiveResource(client, url, data.length, new AbortController().signal);
+    const signal = new AbortController().signal;
+    const result = await receiveResource(client, url, data.length, signal);
     assert.deepEqual(result, { status: 'downloaded', data });
 });
 
@@ -117,7 +118,7 @@ test('Safari JSON ports reject a malformed size before allocating a buffer', asy
     });
 });
 
-test('An already cancelled transfer closes its port without requesting a resource', async () => {
+test('An already cancelled transfer closes its port', async () => {
     const [client, server] = ports();
     let requested = false;
     server.onMessage.addListener(() => {
@@ -138,7 +139,8 @@ test('Safari JSON ports reject repeated or out-of-order chunks', async () => {
         if (message === 'next') server.postMessage({ offset: 0, chunk: data.toBase64() });
         else server.postMessage({ status: 'downloaded', size: chunkSize * 2 });
     });
-    const result = await receiveResource(client, url, chunkSize * 2, new AbortController().signal);
+    const signal = new AbortController().signal;
+    const result = await receiveResource(client, url, chunkSize * 2, signal);
     assert.deepEqual(result, { status: 'unavailable' });
 });
 
@@ -178,7 +180,7 @@ test('Stalled resource transfers time out and abort the background request', asy
     assert.equal(backgroundSignal?.aborted, true);
 });
 
-test('Concurrent transfers remain isolated when another port disconnects', async () => {
+test('Concurrent transfers are isolated on disconnection', async () => {
     const [clientA, serverA] = ports();
     const [clientB, serverB] = ports();
     const data = Uint8Array.from({ length: chunkSize + 1 }, (_, i) => i % 251);

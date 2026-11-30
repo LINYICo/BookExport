@@ -30,6 +30,7 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
     const deadline = setTimeout(close, transferTimeout + 5000);
 
     function stop() {
+        if (controller.signal.aborted) return;
         clearTimeout(deadline);
         port.onMessage.removeListener(receive);
         port.onDisconnect.removeListener(stop);
@@ -109,6 +110,7 @@ export function receiveResource(
             signal.removeEventListener('abort', cancel);
             port.onMessage.removeListener(receive);
             port.onDisconnect.removeListener(unavailable);
+            bytes = undefined;
             disconnect(port);
             return true;
         }

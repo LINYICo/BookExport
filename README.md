@@ -19,12 +19,27 @@ BookExport supports EPUB-format books. Unavailable images are replaced with plac
 
 ## Development
 
-Use the latest stable macOS 27+ and Safari, Node.js Current, pnpm, EPUBCheck, and jq. Homebrew manages the dependencies of EPUBCheck.
+All development tools follow the latest stable release. Homebrew manages EPUBCheck's dependencies.
 
+| Tool | Version |
+| --- | --- |
+| macOS / Safari / WebKit | Latest (27+) |
+| Node.js | Latest (Current) |
+| pnpm | Latest |
+| TypeScript / Node.js types | Latest |
+| Rolldown | Latest |
+| Oxlint / Oxfmt | Latest |
+| EPUBCheck / jq | Latest |
+| Safari Web Inspector / SafariDriver | Latest (system) |
+| GitHub Actions | Latest stable releases |
+
+    brew update
     brew install node pnpm epubcheck jq
+    brew upgrade node pnpm epubcheck jq
     pnpm install
+    pnpm update
 
-TypeScript, Rolldown, Oxlint, and Oxfmt are tracked at latest with a committed lockfile. The compilation target is ES2025 and Safari 27. Build output uses native WebKit APIs and has no third-party runtime dependencies.
+All direct development dependencies use the `latest` distribution tag. Commit the updated lockfile after validation. CI first checks the committed lockfile, then resolves the latest tools before running the checks. Dependabot checks npm and GitHub Actions updates daily. The compilation target remains ES2025 and Safari 27 until a newer stable language target is supported. Build output uses native WebKit APIs and has no third-party runtime dependencies.
 
     pnpm dev
     pnpm build

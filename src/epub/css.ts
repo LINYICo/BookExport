@@ -8,6 +8,7 @@ export function rewriteCss(
     inline: boolean,
     use: (path: string, kind: ResourceKind) => void,
 ) {
+    if (!css.trim()) return '';
     const declarations = (style: CSSStyleDeclaration, font = false) => {
         for (const property of Array.from(style)) {
             const urlTokens = /url\("((?:[^"\\]|\\.)*)"\)/gi;
@@ -15,17 +16,16 @@ export function rewriteCss(
             const imageSets =
                 /\bimage-set\(((?:(?:url|type)\("(?:[^"\\]|\\.)*"\)|"(?:[^"\\]|\\.)*"|[^()'"])+)\)/gi;
             const candidates = /(?:(?:url|type)\("(?:[^"\\]|\\.)*"\)|"(?:[^"\\]|\\.)*"|[^,])+/gi;
-            const original = style
-                .getPropertyValue(property)
-                .replace(
-                    imageSets,
-                    (_, list: string) =>
-                        'image-set(' +
-                        (list.match(candidates) ?? [])
-                            .map((item) => item.trim().replace(/^("(?:[^"\\]|\\.)*")/, 'url($1)'))
-                            .join(', ') +
-                        ')',
-                );
+            const current = style.getPropertyValue(property);
+            const original = current.replace(
+                imageSets,
+                (_, list: string) =>
+                    'image-set(' +
+                    (list.match(candidates) ?? [])
+                        .map((item) => item.trim().replace(/^("(?:[^"\\]|\\.)*")/, 'url($1)'))
+                        .join(', ') +
+                    ')',
+            );
             const raw = original
                 .replace(urlTokens, '')
                 .replace(/\btype\("(?:[^"\\]|\\.)*"\)/gi, '');
@@ -41,6 +41,8 @@ export function rewriteCss(
                 style.removeProperty(property);
                 continue;
             }
+            // Leave ordinary declarations in place instead of removing and re-parsing them.
+            if (original === current && original === raw) continue;
             const layered = property === 'background-image' || property === 'mask-image';
             const fontSources = font && property === 'src';
             const direct = original.replace(imageSets, '');

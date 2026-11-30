@@ -244,8 +244,11 @@ export function createEbookExport({
                     );
                     if (index % 16 === 0) await yieldTask(signal);
                 }
-                for (const css of stylesheetIndices.keys())
+                for (const [css, index] of stylesheetIndices) {
+                    signal.throwIfAborted();
                     rewriteCss(css, (value, kind) => resolve(value, readerUrl, kind), false, use);
+                    if (index % 16 === 15) await yieldTask(signal);
+                }
             });
             update({ stage: 'packaging', message: 'Packaging EPUB…' });
             const outputSerializer = serializer ?? new XMLSerializer();
@@ -288,9 +291,14 @@ export function createEbookExport({
                 chapter.markup = '';
                 if (index % 16 === 0) await yieldTask(signal);
             }
-            const stylesheets = Array.from(stylesheetIndices.keys(), (css) =>
-                rewriteCss(css, (value, kind) => queue.path(value, readerUrl, kind), false, use),
-            );
+            const stylesheets: string[] = [];
+            for (const [css, index] of stylesheetIndices) {
+                signal.throwIfAborted();
+                stylesheets.push(
+                    rewriteCss(css, (value, kind) => queue.path(value, readerUrl, kind), false, use),
+                );
+                if (index % 16 === 15) await yieldTask(signal);
+            }
             const stylesheetMissing =
                 chapterStyles.includes(undefined) &&
                 (fallbackStyle === undefined || stylesheetIndices.size > 1);
@@ -305,6 +313,11 @@ export function createEbookExport({
                     ? [...chapterLanguages][0]
                     : undefined) ??
                 'und';
+            // Packaging only needs the finalized chapters and resources.
+            chapters.length = 0;
+            stylesheetIndices.clear();
+            documents.clear();
+            parentIndices.clear();
             const archive = await buildEpub({
                 title: book.title,
                 author: book.author,
@@ -339,7 +352,7 @@ export function createEbookExport({
                 warning,
                 message:
                     'EPUB sent to browser downloads. Chapters: ' +
-                    chapters.length +
+                    completed.length +
                     '. Resources: ' +
                     assets.length +
                     '.' +
