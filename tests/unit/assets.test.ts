@@ -110,9 +110,7 @@ test('the book queue enforces its bound and assigns paths in discovery order', a
     assert.equal(seen.length, 7);
     assert.equal(queue.path('one.png', base), '../images/image_1.png');
     assert.equal(queue.path('two.png?edition=2', base), '../images/image_7.png');
-    assert.deepEqual(queue.result().failures, { timeout: 1 });
-    assert.equal(queue.result().references, 9);
-    assert.equal(queue.result().unique, 7);
+    assert.equal(queue.result().unavailable, 1);
 });
 
 test(
@@ -149,7 +147,7 @@ test('resource reservations cap reads and preserve other images when the budget 
     await queue.add(['first.png', 'second.png', 'third.png'], base);
     await queue.drain();
     assert.deepEqual(limits, [8, 6, 6]);
-    assert.deepEqual(queue.result().failures, { limit: 2 });
+    assert.equal(queue.result().unavailable, 2);
     assert.equal(queue.result().assets.length, 1);
 });
 
@@ -240,7 +238,6 @@ test('large chapter discovery pauses while the pending queue is full', async () 
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(submitted, false);
     assert.equal(started, 4);
-    assert.equal(queue.result().unique, 36);
     job.abort();
     await assert.rejects(adding, { name: 'AbortError' });
     await queue.drain();
@@ -274,12 +271,7 @@ test('mistyped resources free their reservation and counts are independent of pa
     assert.equal(queue.path('wrong.png', base, 'font'), undefined);
     const outcome = queue.result();
     assert.equal(outcome.assets.length, 1);
-    assert.equal(outcome.downloaded, 2);
-    assert.equal(outcome.unique, 3);
-    assert.equal(outcome.references, 5);
     assert.equal(outcome.unavailable, 2);
-    assert.equal(outcome.missingReferences, 4);
-    assert.deepEqual(outcome.failures, { policy: 1, unsupported: 1 });
 });
 
 test('budget recovery retries only useful resources with a larger allowance', async (t) => {
@@ -387,7 +379,7 @@ for (const settled of [false, true]) {
         assert.equal(fetches, settled ? 2 : 1);
         assert.equal(queue.path('shared', base, 'font'), '../images/image_1.woff2');
         assert.equal(queue.path('shared', base, 'image'), undefined);
-        assert.equal(queue.result().missingReferences, 1);
+        assert.equal(queue.result().unavailable, 1);
     });
 }
 

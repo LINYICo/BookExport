@@ -30,7 +30,6 @@ function chapterTree(chapters: EpubChapter[]) {
     }
     const roots: Node[] = [];
     const ancestors: Node[] = [];
-    let maxDepth = 1;
     for (const [index, chapter] of chapters.entries()) {
         const depth = ancestors.findLastIndex((node) => node.index === chapter.parent);
         ancestors.length = depth + 1;
@@ -46,7 +45,6 @@ function chapterTree(chapters: EpubChapter[]) {
         }
         const node = { index, title: chapter.title, children: [] };
         siblings.push(node);
-        maxDepth = Math.max(maxDepth, ancestors.length + 1);
         if (ancestors.length < 64) ancestors.push(node);
     }
     function nav(nodes: Node[]): string {
@@ -65,28 +63,7 @@ function chapterTree(chapters: EpubChapter[]) {
             '</ol>'
         );
     }
-    function ncx(nodes: Node[]): string {
-        return nodes
-            .map(({ index, title, children }) =>
-                index === undefined
-                    ? ncx(children)
-                    : '<navPoint id="navPoint-' +
-                      (index + 1) +
-                      '" playOrder="' +
-                      (index + 1) +
-                      '">' +
-                      '<navLabel><text>' +
-                      escapeXml(title) +
-                      '</text></navLabel>' +
-                      '<content src="' +
-                      chapterFileName(index + 1) +
-                      '"/>' +
-                      ncx(children) +
-                      '</navPoint>',
-            )
-            .join('\n');
-    }
-    return { nav: nav(roots), ncx: ncx(roots), maxDepth };
+    return nav(roots);
 }
 
 export async function buildEpub({
@@ -119,7 +96,7 @@ export async function buildEpub({
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
 <head><meta charset="utf-8"/><title>Table of Contents</title></head>
-<body><nav epub:type="toc" id="toc"><h1>Table of Contents</h1>${toc.nav}</nav></body>
+<body><nav epub:type="toc" id="toc"><h1>Table of Contents</h1>${toc}</nav></body>
 </html>`;
     const sheets = (stylesheets.length ? stylesheets : ['']).map((css, index) => ({
         href: index ? 'styles/weread_' + (index + 1) + '.css' : 'styles/weread.css',
@@ -150,24 +127,12 @@ ${creator ? `<dc:creator>${escapeXml(creator)}</dc:creator>` : ''}
 </metadata>
 <manifest>
 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-<item id="toc" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
 ${sheets.map(({ href }, index) => `<item id="style_${index}" href="${href}" media-type="text/css"/>`).join('\n')}
 ${chapterItems}
 ${assetItems}
 </manifest>
-<spine toc="toc">${spine}</spine>
+<spine>${spine}</spine>
 </package>`;
-    const ncx = `${xml}
-<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
-<head>
-<meta name="dtb:uid" content="${bookUuid}"/>
-<meta name="dtb:depth" content="${toc.maxDepth}"/>
-<meta name="dtb:totalPageCount" content="0"/>
-<meta name="dtb:maxPageNumber" content="0"/>
-</head>
-<docTitle><text>${escapeXml(title)}</text></docTitle>
-<navMap>${toc.ncx}</navMap>
-</ncx>`;
     const container = `${xml}
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
 <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
@@ -176,7 +141,6 @@ ${assetItems}
         yield { name: 'mimetype', data: encoder.encode('application/epub+zip'), compress: false };
         yield { name: 'META-INF/container.xml', data: encoder.encode(container) };
         yield { name: 'OEBPS/content.opf', data: encoder.encode(opf) };
-        yield { name: 'OEBPS/toc.ncx', data: encoder.encode(ncx) };
         yield { name: 'OEBPS/nav.xhtml', data: encoder.encode(nav) };
         for (const { href, css } of sheets)
             yield { name: 'OEBPS/' + href, data: encoder.encode(css) };
@@ -197,16 +161,13 @@ ${assetItems}
 
 export function sanitizeFilename(name: unknown) {
     const normalized = String(name)
-        .replace(/[\p{Cc}\\/:*?"<>|]/gu, '')
+        .replace(/[\p{Cc}/:]/gu, '')
         .trim()
         .replace(/[. ]+$/, '')
         .replace(/(?:\.epub)+$/i, '')
         .replace(/[. ]+$/, '');
-    const safe = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?= *(?:\.|$))/i.test(normalized)
-        ? '_' + normalized
-        : normalized;
     const encoder = new TextEncoder();
     const bytes = new Uint8Array(250);
-    const { read } = encoder.encodeInto(safe, bytes);
-    return safe.slice(0, read).replace(/[. ]+$/, '') || 'bookexport';
+    const { read } = encoder.encodeInto(normalized, bytes);
+    return normalized.slice(0, read).replace(/[. ]+$/, '') || 'bookexport';
 }

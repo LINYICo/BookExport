@@ -14,6 +14,8 @@
 - Skip unnecessary CSS declaration rewrites, release chapter indexes before packaging, and make bounded reads reject promptly even if stream cancellation stalls.
 - Resolve Latest development tools in CI and show formatting corrections when checks fail.
 - Verify release contents against the manifest, validate transfer limits before allocation, and correct the native Safari image fixture.
+- Keep the download panel central to the export workflow, use native progress controls, and display actionable download states.
+- Generate EPUB 3 only, simplify macOS filenames, and remove unused resource counters.
 
 ## v0.4.8 - 2026-11-29
 

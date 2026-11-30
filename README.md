@@ -1,6 +1,6 @@
 # BookExport
 
-BookExport is a Safari Web Extension for macOS 27+ that exports WeRead books as EPUB files with chapters, a table of contents, original styles, and available illustrations. It uses your signed-in WeRead session and packages files locally. Export only books you have permission to save.
+BookExport is a Safari Web Extension for macOS 27+ that exports WeRead books as EPUB 3 files with chapters, a table of contents, original styles, and available illustrations. It uses your signed-in WeRead session and packages files locally. Export only books you have permission to save.
 
 ## Install
 
@@ -13,9 +13,9 @@ Temporary extensions are removed by Safari when it quits or after 24 hours. Load
 
 ## Export
 
-Sign in to WeRead, open a book, and click BookExport in the Safari toolbar. Select Download EPUB. You can close and reopen the panel to check progress or cancel. Keep the reader tab open until the EPUB is sent to Safari Downloads.
+Sign in to WeRead, open a book, and click BookExport in the Safari toolbar. Select Download EPUB. The download panel displays the current stage and chapter progress. You can close and reopen it to check progress, cancel, retry, or download again. Keep the reader tab open until the EPUB is sent to Safari Downloads.
 
-BookExport supports EPUB-format books. Unavailable images are replaced with placeholders and counted in the result. Resource requests use scoped HTTPS hosts, omit credentials, reject redirects, and have bounded sizes.
+BookExport exports EPUB-format books as EPUB 3 only. Unavailable images are replaced with placeholders and counted in the result. Resource requests use scoped HTTPS hosts, omit credentials, reject redirects, and have bounded sizes.
 
 ## Development
 

@@ -355,8 +355,7 @@ export function createEbookExport({
                     completed.length +
                     '. Resources: ' +
                     assets.length +
-                    '.' +
-                    (warning ? ' ' + warning : ''),
+                    '.',
             };
         } catch (error) {
             result = signal.aborted

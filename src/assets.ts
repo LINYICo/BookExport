@@ -16,7 +16,7 @@ const maxPending = 32;
 type Job = {
     url: string;
     index: number;
-    references: Map<ResourceKind | undefined, number>;
+    kinds: Set<ResourceKind | undefined>;
     status?: ResourceFailure | 'downloaded';
     asset?: EpubAsset;
     mismatchedType?: string;
@@ -41,12 +41,10 @@ export function createAssetQueue(
     const jobs = new Map<string, Job>();
     const pending: Job[] = [];
     const active = new Set<Promise<void>>();
-    const rejected = new Map<string, number>();
-    let omitted = 0;
-    let downloaded = 0;
+    const rejected = new Set<string>();
+    let omitted = false;
     let retained = 0;
     let reserved = 0;
-    let references = 0;
     let draining = false;
     const noMoreRequests = new AbortController();
     const pacing = AbortSignal.any([signal, noMoreRequests.signal]);
@@ -88,11 +86,10 @@ export function createAssetQueue(
             if (result.status !== 'downloaded') job.status = result.status;
             else if (result.data.length > limit) job.status = 'limit';
             else {
-                downloaded++;
                 const kind = resourceFormat(result.data);
                 if (
                     !kind ||
-                    ![...job.references.keys()].some((expected) =>
+                    ![...job.kinds].some((expected) =>
                         matchesKind(kind.mediaType, expected),
                     )
                 ) {
@@ -121,11 +118,10 @@ export function createAssetQueue(
         if (draining) throw new Error('The resource queue is closed.');
         for (const entry of values) {
             signal.throwIfAborted();
-            references++;
             const { value, kind } =
                 typeof entry === 'string' ? { value: entry, kind: undefined } : entry;
             if (!value.trim()) {
-                omitted++;
+                omitted = true;
                 continue;
             }
             const url = resourceURL(value, base);
@@ -133,13 +129,13 @@ export function createAssetQueue(
                 const key = URL.parse(value, base);
                 if (key) key.hash = '';
                 const identity = key?.href ?? value;
-                rejected.set(identity, (rejected.get(identity) ?? 0) + 1);
+                rejected.add(identity);
                 continue;
             }
             const existing = jobs.get(url);
             if (existing) {
-                const newKind = !existing.references.has(kind);
-                existing.references.set(kind, (existing.references.get(kind) ?? 0) + 1);
+                const newKind = !existing.kinds.has(kind);
+                existing.kinds.add(kind);
                 if (
                     !newKind ||
                     !existing.mismatchedType ||
@@ -152,7 +148,7 @@ export function createAssetQueue(
                 await Promise.race(active);
                 signal.throwIfAborted();
             }
-            const job = existing ?? { url, index: jobs.size + 1, references: new Map([[kind, 1]]) };
+            const job = existing ?? { url, index: jobs.size + 1, kinds: new Set([kind]) };
             jobs.set(url, job);
             pending.push(job);
             pump();
@@ -174,35 +170,18 @@ export function createAssetQueue(
 
     function result(usedPaths?: ReadonlySet<string>) {
         const assets: EpubAsset[] = [];
-        const failures = new Map<ResourceFailure, number>();
-        if (rejected.size) failures.set('policy', rejected.size);
-        let missingReferences = omitted;
-        for (const count of rejected.values()) missingReferences += count;
-        for (const job of jobs.values()) {
-            const { asset, status } = job;
+        let unavailable = rejected.size;
+        for (const { asset, status, kinds } of jobs.values()) {
             if (status === 'cancelled') continue;
-            const used = asset && (!usedPaths || usedPaths.has('../' + asset.href));
-            if (used) assets.push(asset);
-            let mismatch = false;
-            for (const [kind, count] of job.references) {
-                const compatible = asset && matchesKind(asset.mediaType, kind);
-                if (!used || !compatible) missingReferences += count;
-                if (asset && !compatible) mismatch = true;
-            }
-            const failure =
-                status === 'downloaded' ? (mismatch ? 'unsupported' : undefined) : status;
-            if (failure) failures.set(failure, (failures.get(failure) ?? 0) + 1);
+            if (asset && (!usedPaths || usedPaths.has('../' + asset.href))) assets.push(asset);
+            if (
+                status === 'downloaded'
+                    ? asset && [...kinds].some((kind) => !matchesKind(asset.mediaType, kind))
+                    : status
+            )
+                unavailable++;
         }
-        return {
-            assets,
-            references,
-            unique: jobs.size + rejected.size,
-            downloaded,
-            omitted,
-            missingReferences,
-            failures: Object.fromEntries(failures),
-            unavailable: Array.from(failures.values()).reduce((sum, count) => sum + count, 0),
-        };
+        return { assets, unavailable, omitted };
     }
 
     function discardUnused(usedPaths: ReadonlySet<string>) {

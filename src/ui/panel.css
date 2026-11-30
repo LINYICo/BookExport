@@ -3,10 +3,7 @@ main {
     --muted: light-dark(#5e6879, #b9c4d5);
     --line: light-dark(#eaedf2, #344053);
     --blue: light-dark(#1763d4, #2b70dc);
-    --progress-track: light-dark(#e9eff9, #344053);
-    --progress-fill: #428df5;
     --success: light-dark(#16734f, #7be4b3);
-    --danger: light-dark(#ce3948, #ff7683);
     box-sizing: border-box;
     position: fixed;
     inset: 12px 12px auto auto;
@@ -75,7 +72,6 @@ button:focus-visible {
     border-radius: 50%;
     background: transparent;
     color: #485369;
-    -webkit-tap-highlight-color: transparent;
 }
 .close:focus-visible {
     outline: none;
@@ -153,63 +149,22 @@ button:focus-visible {
     box-sizing: border-box;
 }
 
-.visually-hidden {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-}
-.progress-track {
-    position: relative;
-    height: 6px;
-    margin-block: 2px 0;
-    overflow: hidden;
-    border-radius: 99px;
-    background: var(--progress-track);
-}
-.progress-fill {
+progress {
     display: block;
     width: 100%;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--progress-fill);
-    transform: scaleX(var(--progress, 0));
-    transform-origin: left;
-    transition: transform 300ms cubic-bezier(0.2, 0.7, 0.25, 1);
+    height: 8px;
+    accent-color: var(--blue);
 }
-.progress-track.indeterminate .progress-fill {
-    width: 36%;
-    background: linear-gradient(90deg, transparent, var(--progress-fill), transparent);
-    animation: sweep 1.35s ease-in-out infinite alternate;
+main[data-stage='completed'] progress {
+    accent-color: var(--success);
 }
-main[data-stage='failed'] {
-    --progress-track: light-dark(#fbe5e8, #55313c);
-    --progress-fill: var(--danger);
+#status {
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
 }
-main[data-stage='failed'] .progress-fill {
-    min-width: 12px;
-    width: calc(var(--progress, 0) * 100%);
-    transform: none;
-    transition: none;
-}
-main[data-stage='cancelling'] .progress-fill {
-    transition: none;
-}
-main[data-stage='completed'] {
-    --progress-fill: var(--success);
-}
-@keyframes sweep {
-    from {
-        transform: translateX(-25%);
-    }
-    to {
-        transform: translateX(200%);
-    }
+main[data-stage='completed'] #status {
+    color: var(--success);
 }
 
 .download-button {
@@ -240,15 +195,6 @@ main[data-stage='completed'] {
     cursor: default;
 }
 
-.download-result {
-    display: grid;
-    place-items: center;
-    min-height: 40px;
-    border-radius: 9px;
-    background: light-dark(#eff8f3, #293c3a);
-    color: var(--success);
-    font-weight: 650;
-}
 main[data-stage='failed'] #status {
     color: light-dark(#a02534, #ffa6ae);
     font-size: 12px;
@@ -259,12 +205,3 @@ main[data-stage='failed'] #status {
     font-size: 12px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .progress-fill {
-        transition: none;
-    }
-    .progress-track.indeterminate .progress-fill {
-        animation: none;
-        transform: translateX(90%);
-    }
-}

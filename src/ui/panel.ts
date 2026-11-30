@@ -19,13 +19,9 @@ export function createDownloadPanel(onDownload: () => void) {
                     <div class="ebook">EPUB</div>
                 </div>
                 <h1 id="book-title">Download a book</h1>
-                <p id="status" class="visually-hidden" role="status"></p>
-                <div class="progress-track" hidden>
-                    <span class="progress-fill" aria-hidden="true"></span>
-                    <progress class="visually-hidden" aria-label="EPUB download progress"></progress>
-                </div>
+                <p id="status" role="status" hidden></p>
+                <progress aria-label="EPUB download progress" hidden></progress>
                 <button class="download-button" type="button" disabled>Download EPUB</button>
-                <p class="download-result" hidden>Export complete</p>
                 <p class="resource-warning" hidden></p>
             </div>
         </main>
@@ -33,21 +29,17 @@ export function createDownloadPanel(onDownload: () => void) {
 
     const dialog = root.querySelector('main');
     const heading = root.querySelector('#book-title');
-    const track = root.querySelector<HTMLElement>('.progress-track');
     const progress = root.querySelector('progress');
     const status = root.querySelector('#status');
     const button = root.querySelector<HTMLButtonElement>('.download-button');
-    const result = root.querySelector<HTMLElement>('.download-result');
     const warning = root.querySelector<HTMLElement>('.resource-warning');
     const closeButton = root.querySelector<HTMLButtonElement>('.close');
     if (
         !dialog ||
         !heading ||
-        !track ||
         !progress ||
         !status ||
         !button ||
-        !result ||
         !warning ||
         !closeButton
     )
@@ -55,12 +47,8 @@ export function createDownloadPanel(onDownload: () => void) {
 
     document.documentElement.append(host);
 
-    let completionSeen = false;
     const close = () => dialog.hidePopover();
-    const toggle = () => {
-        dialog.togglePopover();
-        return dialog.matches(':popover-open') && completionSeen;
-    };
+    const toggle = () => dialog.togglePopover();
 
     const render = ({
         available,
@@ -76,14 +64,16 @@ export function createDownloadPanel(onDownload: () => void) {
         const completed = stage === 'completed';
         const failed = stage === 'failed';
         const indeterminate = stage === 'preparing' || stage === 'images' || stage === 'packaging';
-        completionSeen = completed && (completionSeen || dialog.matches(':popover-open'));
         const title = available && bookTitle ? bookTitle : 'Download a book';
         if (heading.textContent !== title) heading.textContent = title;
         if (dialog.dataset.stage !== stage) dialog.dataset.stage = stage;
 
-        const announcement = message || (available ? '' : 'Open a book in the WeRead reader.');
+        const announcement =
+            stage === 'chapters' && total
+                ? done + ' of ' + total + ' chapters'
+                : message || (available ? '' : 'Open a book in the WeRead reader.');
         if (status.textContent !== announcement) status.textContent = announcement;
-        status.classList.toggle('visually-hidden', !failed);
+        status.toggleAttribute('hidden', !announcement);
         const label =
             stage === 'cancelling'
                 ? 'Cancelling…'
@@ -91,27 +81,20 @@ export function createDownloadPanel(onDownload: () => void) {
                   ? 'Cancel download'
                   : failed
                     ? 'Retry download'
-                    : 'Download EPUB';
+                    : completed
+                      ? 'Download again'
+                      : 'Download EPUB';
         if (button.textContent !== label) button.textContent = label;
-        const restoreFocus = completed && root.activeElement === button;
-        button.hidden = completed;
         button.disabled = !available || disabled;
         button.toggleAttribute('data-running', running);
-        button.title = failed ? message : '';
         if (failed) button.setAttribute('aria-describedby', 'status');
         else button.removeAttribute('aria-describedby');
-        result.hidden = !completed;
-        if (restoreFocus) closeButton.focus();
         if (warning.textContent !== warningText) warning.textContent = warningText;
         warning.hidden = !warningText;
 
-        track.hidden = !running && !failed && !completed;
-        track.classList.toggle('indeterminate', indeterminate);
+        progress.hidden = !running && !failed && !completed;
         const max = total || 1;
         const value = completed ? max : done;
-        const fraction = String(value / max);
-        if (track.style.getPropertyValue('--progress') !== fraction)
-            track.style.setProperty('--progress', fraction);
         if (indeterminate) {
             progress.removeAttribute('value');
             progress.removeAttribute('aria-valuetext');

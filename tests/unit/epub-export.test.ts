@@ -375,7 +375,6 @@ test('buildEpub produces an EPUB readable as a standard ZIP archive', async () =
             'mimetype',
             'META-INF/container.xml',
             'OEBPS/content.opf',
-            'OEBPS/toc.ncx',
             'OEBPS/nav.xhtml',
             'OEBPS/styles/weread.css',
             'OEBPS/text/chapter_0001.xhtml',
@@ -405,8 +404,9 @@ test('buildEpub produces an EPUB readable as a standard ZIP archive', async () =
     const nav = entries.get('OEBPS/nav.xhtml')?.text();
     assert.ok(nav?.includes('href="text/chapter_0001.xhtml">Chapter One</a>'));
 
-    const ncx = entries.get('OEBPS/toc.ncx')?.text();
-    assert.ok(ncx?.includes('<text>Chapter One</text>'));
+    assert.equal(entries.has('OEBPS/toc.ncx'), false);
+    assert.ok(opf?.includes('<spine>'));
+    assert.ok(!opf?.includes('toc.ncx'));
 
     assert.equal(entries.get('OEBPS/styles/weread.css')?.text(), 'p{margin:0}');
 });
@@ -674,9 +674,9 @@ test('createEbookExport reports non-JSON chapterInfos responses', async () => {
 // Filenames
 
 test('sanitizeFilename removes invalid filename characters', () => {
-    assert.equal(sanitizeFilename('a/b:c*d?"<>|'), 'abcd');
+    assert.equal(sanitizeFilename('a/b:c*d?"<>|'), 'abc*d?"<>|');
     assert.equal(sanitizeFilename('  Continuous Delivery 2.0 '), 'Continuous Delivery 2.0');
-    assert.equal(sanitizeFilename('???'), 'bookexport');
+    assert.equal(sanitizeFilename(' /: '), 'bookexport');
 });
 
 test(
@@ -824,9 +824,9 @@ test('ZIP rejects duplicate and unsafe paths before writing an archive', async (
     }
 });
 
-test('filenames handle reserved names, extensions, and Unicode byte boundaries', () => {
-    assert.equal(sanitizeFilename('CON.epub'), '_CON');
-    assert.equal(sanitizeFilename('COM1 .note'), '_COM1 .note');
+test('macOS filenames preserve valid names, extensions, and Unicode byte boundaries', () => {
+    assert.equal(sanitizeFilename('CON.epub'), 'CON');
+    assert.equal(sanitizeFilename('COM1 .note'), 'COM1 .note');
     assert.equal(sanitizeFilename('Name...  '), 'Name');
     assert.equal(sanitizeFilename('Name.EPUB.epub'), 'Name');
     const long = sanitizeFilename('\u{1f4d6}'.repeat(100));

@@ -38,7 +38,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
         }
         exporter.toggle();
     });
-    if (panel.toggle()) exporter = undefined;
+    panel.toggle();
     publish();
 });
 
