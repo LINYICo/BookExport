@@ -104,9 +104,17 @@ function testDownloadPanel() {
 
 export async function buildFixture() {
     testDownloadPanel();
+    const readerUrl = 'https://weread.qq.com/web/reader/fixture';
+    const chapterBase = 'https://assets.weread.qq.com/book-source/chapter/';
     const parsed = parseChapter(
         decodeContentShards(...EPUB_SHARDS),
-        'https://weread.qq.com/web/reader/fixture',
+        readerUrl,
+        chapterBase + 'first.xhtml',
+    );
+    const next = parseChapter(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="chapter-start">Second chapter.</p></body></html>',
+        readerUrl,
+        chapterBase + 'second.xhtml',
     );
     const serializer = new XMLSerializer();
     const chapters = [
@@ -115,6 +123,12 @@ export async function buildFixture() {
             title: 'Fixture',
             markup: serializer.serializeToString(parsed.body),
             anchors: new Set(Array.from(parsed.body.querySelectorAll('[id]'), (node) => node.id)),
+        },
+        {
+            ...next,
+            title: 'Second chapter',
+            markup: serializer.serializeToString(next.body),
+            anchors: new Set(['chapter-start']),
         },
     ];
     const resolve = (value: string) =>
@@ -126,6 +140,10 @@ export async function buildFixture() {
     ).join('');
     if (!source.includes('Illustration') || source.includes('<script'))
         throw new Error('Chapter sanitation failed');
+    check(
+        source.includes('href="chapter_0002.xhtml#chapter-start"'),
+        'The cross-chapter link must point to the packaged chapter',
+    );
     const css = rewriteCss(decodeStyleShard(CSS_SHARD), resolve, false, () => {});
     const ordinary = rewriteCss('color: red; margin: 1em;', resolve, true, () => {});
     const declaration = document.createElement('span').style;
@@ -168,8 +186,11 @@ export async function buildFixture() {
     const epub = await buildEpub({
         title: 'Safari Fixture',
         language: 'en-US',
-        chapters: [{ title: 'Fixture', source, embeddedCss, properties: parsed.properties }],
-        stylesheets: [css],
+        chapters: [
+            { title: 'Fixture', source, embeddedCss, properties: parsed.properties },
+            { title: 'Second chapter', source: next.body.innerHTML, parent: 0, stylesheet: 1 },
+        ],
+        stylesheets: [css, ''],
         assets: [{ href: 'images/shared.png', mediaType: 'image/png', data: png }],
         now: Date.now(),
     });
