@@ -1,10 +1,6 @@
 import { buildEpub } from '../../src/epub/builder.ts';
-import {
-    chapterIndex,
-    chapterResources,
-    parseChapter,
-    rewriteChapterLinks,
-} from '../../src/epub/document.ts';
+import { chapterIndex, chapterResources, parseChapter } from '../../src/epub/document.ts';
+import { prepareChapter } from '../../src/epub/prepare.ts';
 import { rewriteCss } from '../../src/epub/css.ts';
 import { resourceURL } from '../../src/resource.ts';
 import { createDownloadPanel } from '../../src/ui/panel.ts';
@@ -143,11 +139,17 @@ export async function buildFixture() {
     ];
     const resolve = (value: string) =>
         value.includes('shared.png') ? '../images/shared.png' : undefined;
-    const embeddedCss = chapterResources(parsed.body, parsed.embeddedCss, resolve, () => {});
-    rewriteChapterLinks(parsed.body, 0, chapters, chapterIndex(chapters));
-    const source = Array.from(parsed.body.childNodes, (node) =>
-        serializer.serializeToString(node),
-    ).join('');
+    const prepared = prepareChapter({
+        parser: new DOMParser(),
+        serializer,
+        chapter: chapters[0]!,
+        index: 0,
+        chapters,
+        documents: chapterIndex(chapters),
+        resolve,
+        use: () => {},
+    });
+    const { source } = prepared;
     if (!source.includes('Illustration') || source.includes('<script'))
         throw new Error('Chapter sanitation failed');
     check(
@@ -197,7 +199,7 @@ export async function buildFixture() {
         title: 'Safari Fixture',
         language: 'en-US',
         chapters: [
-            { title: 'Fixture', source, embeddedCss, properties: parsed.properties },
+            prepared,
             { title: 'Second chapter', source: next.body.innerHTML, parent: 0, stylesheet: 1 },
         ],
         stylesheets: [css, ''],

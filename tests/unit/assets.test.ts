@@ -626,7 +626,13 @@ test('resource queues reject invalid memory configuration', () => {
         { transferOverhead: Infinity },
     ]) {
         assert.throws(
-            () => createAssetQueue(async () => ({ status: 'unavailable' }), testController.signal, () => 0, options),
+            () =>
+                createAssetQueue(
+                    async () => ({ status: 'unavailable' }),
+                    testController.signal,
+                    () => 0,
+                    options,
+                ),
             RangeError,
         );
     }

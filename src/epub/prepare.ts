@@ -70,7 +70,9 @@ export function prepareChapter({
     const hasHeading = Array.from(body.querySelectorAll('h1, h2, h3, h4, h5, h6')).some(
         (heading) => heading.textContent.trim() === chapter.title.trim(),
     );
-    const source = Array.from(body.childNodes, (node) => serializer.serializeToString(node)).join('');
+    const source = Array.from(body.childNodes, (node) => serializer.serializeToString(node)).join(
+        '',
+    );
     return {
         title: chapter.title,
         source,
