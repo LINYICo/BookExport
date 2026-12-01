@@ -23,6 +23,7 @@ Dates use Asia/Shanghai. The 0.3.0 release published shortly after midnight on N
 - Count completed chapters accurately and retain resource failure details when the server throttles recovery requests.
 - Cancel exports when the reader navigates away or closes, and terminate stalled transfers and response reads promptly.
 - Preserve relative chapter links and resources when a chapter declares an XML base on both the document root and body.
+- Preserve cross-chapter links and skip invalid resource requests when WeRead provides EPUB filenames without source document URLs.
 - Use approved image URLs from WeRead’s deferred image markup when the original source points to a relative placeholder.
 
 ### Security

@@ -6,6 +6,7 @@ import {
     rewriteChapterLinks,
 } from '../../src/epub/document.ts';
 import { rewriteCss } from '../../src/epub/css.ts';
+import { resourceURL } from '../../src/resource.ts';
 import { createDownloadPanel } from '../../src/ui/panel.ts';
 import { decodeContentShards, decodeStyleShard } from '../../src/weread/protocol.ts';
 import { EPUB_SHARDS, CSS_SHARD } from './epub-shards.ts';
@@ -105,16 +106,22 @@ function testDownloadPanel() {
 export async function buildFixture() {
     testDownloadPanel();
     const readerUrl = 'https://weread.qq.com/web/reader/fixture';
-    const chapterBase = 'https://assets.weread.qq.com/book-source/chapter/';
     const parsed = parseChapter(
-        decodeContentShards(...EPUB_SHARDS),
+        decodeContentShards(...EPUB_SHARDS).replace(/<link rel="canonical"[^>]*\/>/, ''),
         readerUrl,
-        chapterBase + 'first.xhtml',
+        undefined,
+        'Text/first.xhtml',
     );
     const next = parseChapter(
         '<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="chapter-start">Second chapter.</p></body></html>',
         readerUrl,
-        chapterBase + 'second.xhtml',
+        undefined,
+        'Text/second.xhtml',
+    );
+    check(
+        !resourceURL('../Images/figure.png', parsed.base) &&
+            resourceURL('//res.weread.qq.com/wrepub/figure', parsed.base),
+        'Archive paths must not become reader requests, and direct image URLs must remain valid',
     );
     const serializer = new XMLSerializer();
     const chapters = [

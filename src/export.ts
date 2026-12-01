@@ -174,7 +174,12 @@ export function createEbookExport({
                 }
                 const source = await client.chapter(book, chapter);
                 serializer ??= new XMLSerializer();
-                const { body, ...parsed } = parseChapter(source, readerUrl, chapter.href);
+                const { body, ...parsed } = parseChapter(
+                    source,
+                    readerUrl,
+                    chapter.href,
+                    chapter.file,
+                );
                 if (
                     Number(chapter.wordCount) > 0 &&
                     !body.textContent.trim() &&

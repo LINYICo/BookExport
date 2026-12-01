@@ -7,6 +7,7 @@ export interface Chapter {
     title?: string;
     wordCount?: number | string;
     href?: string;
+    file?: string;
     parentChapterUid?: string;
     sections?: { id: number; title: string }[];
 }
@@ -74,7 +75,7 @@ export function normalizeCatalog(payload: unknown, bookId: string): Chapter[] {
             throw new ExportError('Unexpected chapterInfos response format');
         const result: Chapter[] = [];
         for (const value of chapters) {
-            const { chapterUid, title, wordCount, href, parentChapterUid } = record(value);
+            const { chapterUid, title, wordCount, href, files, parentChapterUid } = record(value);
             if (
                 !chapterUid ||
                 (typeof chapterUid !== 'string' && typeof chapterUid !== 'number') ||
@@ -84,11 +85,21 @@ export function normalizeCatalog(payload: unknown, bookId: string): Chapter[] {
                     typeof wordCount !== 'string')
             )
                 continue;
+            const file = Array.isArray(files)
+                ? files.find(
+                      (path): path is string =>
+                          typeof path === 'string' &&
+                          /\.x?html$/i.test(path) &&
+                          !/[\\:#?\p{Cc}]/u.test(path) &&
+                          path.split('/').every((part) => part && part !== '.' && part !== '..'),
+                  )
+                : undefined;
             result.push({
                 chapterUid,
                 ...(title !== undefined ? { title } : {}),
                 ...(wordCount !== undefined ? { wordCount } : {}),
                 ...(typeof href === 'string' ? { href } : {}),
+                ...(file ? { file } : {}),
                 ...(typeof parentChapterUid === 'string' || typeof parentChapterUid === 'number'
                     ? { parentChapterUid: String(parentChapterUid) }
                     : {}),

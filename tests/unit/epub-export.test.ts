@@ -259,6 +259,7 @@ test('normalizeCatalog validates fields and excludes untrusted metadata', () => 
         {
             chapterUid: '3',
             href: 42,
+            files: ['../wrong.xhtml', 'https://invalid.test/wrong.xhtml', 'Text/Chapter3.xhtml'],
             parentChapterUid: {},
             sections: [{ id: 2, title: 'Ignored' }],
         },
@@ -268,7 +269,7 @@ test('normalizeCatalog validates fields and excludes untrusted metadata', () => 
     ];
     assert.deepEqual(normalizeCatalog({ bookId: '42', chapters }, '42'), [
         { chapterUid: 1, title: 'Valid', wordCount: '0', parentChapterUid: '2', href: 'a.xhtml' },
-        { chapterUid: '3' },
+        { chapterUid: '3', file: 'Text/Chapter3.xhtml' },
     ]);
 });
 

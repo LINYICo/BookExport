@@ -2,7 +2,12 @@ import { httpsURL, resourceURL } from '../resource.ts';
 import { escapeXml, languageTag, validXmlText } from '../text.ts';
 import { rewriteCss, type ResolveResource } from './css.ts';
 
-export function parseChapter(source: string, readerUrl: string, catalogHref?: string) {
+export function parseChapter(
+    source: string,
+    readerUrl: string,
+    catalogHref?: string,
+    catalogFile?: string,
+) {
     const clean = validXmlText(source);
     const template = document.createElement('template');
     const inert = template.content.ownerDocument;
@@ -46,7 +51,10 @@ export function parseChapter(source: string, readerUrl: string, catalogHref?: st
         (element) => element.textContent,
     ).join('\n');
     const canonical = root.querySelector('link[rel="canonical"]')?.getAttribute('href');
-    const href = httpsURL(catalogHref ?? '', readerUrl) ?? httpsURL(canonical ?? '', readerUrl);
+    const href =
+        httpsURL(catalogHref ?? '', readerUrl) ??
+        httpsURL(canonical ?? '', readerUrl) ??
+        httpsURL(catalogFile ?? '', 'https://bookexport.invalid/');
     const documentUrl = href ?? new URL(readerUrl);
     const htmlBase = httpsURL(
         root.querySelector('base[href]')?.getAttribute('href') ?? '',
