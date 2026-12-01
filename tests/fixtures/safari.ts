@@ -148,6 +148,20 @@ export async function buildFixture() {
         'https://weread.qq.com/web/reader/fixture',
     );
     check(based.base === 'https://weread.qq.com/book/chapter/', 'Nested XML base was lost');
+    const deferred = parseChapter(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="../Images/figure.jpg" data-src="//res.weread.qq.com/wrepub/figure"/><img src="local.png" data-src="https://elsewhere.test/figure"/></body></html>',
+        'https://weread.qq.com/web/reader/fixture',
+    );
+    const images = deferred.body.querySelectorAll('img');
+    check(
+        images[0]?.getAttribute('src') === 'https://res.weread.qq.com/wrepub/figure' &&
+            !images[0].hasAttribute('data-src'),
+        'The verified WeRead image URL must replace the relative placeholder',
+    );
+    check(
+        images[1]?.getAttribute('src') === 'local.png',
+        'An unsupported deferred image URL must not replace the original source',
+    );
     const png = Uint8Array.fromBase64(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
     );

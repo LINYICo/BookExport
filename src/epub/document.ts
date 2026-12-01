@@ -1,4 +1,4 @@
-import { httpsURL } from '../resource.ts';
+import { httpsURL, resourceURL } from '../resource.ts';
 import { escapeXml, languageTag, validXmlText } from '../text.ts';
 import { rewriteCss, type ResolveResource } from './css.ts';
 
@@ -77,6 +77,11 @@ export function parseChapter(source: string, readerUrl: string, catalogHref?: st
         )
         .forEach((element) => element.remove());
     for (const element of docBody.querySelectorAll('*')) {
+        if (element.localName === 'img' && element.namespaceURI === docBody.namespaceURI) {
+            const deferred = element.getAttribute('data-src')?.trim() ?? '';
+            const source = resourceURL(deferred.startsWith('//') ? 'https:' + deferred : deferred);
+            if (source) element.setAttribute('src', source);
+        }
         for (const attribute of Array.from(element.attributes)) {
             const { name, value, namespaceURI, localName } = attribute;
             if (
