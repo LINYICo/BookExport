@@ -1,21 +1,34 @@
-# BookExport
+# BookExport repository instructions
 
-BookExport is a Safari Manifest V3 temporary extension for macOS 27+ and Safari 27+. Use English for UI text, comments, tests, documentation, and commit messages. Write commits as `type: description`.
+BookExport is a temporary Safari Manifest V3 extension for macOS 27 and Safari 27 or later. Follow [WRITING.md](WRITING.md) for documentation and release notes. Write UI text, tests, documentation, and commit messages in American English. Use `type: description` for commits. Keep project code free of comments.
+
+## Component boundaries
 
 - `src/background.ts` owns the toolbar action and authorized resource requests.
-- `src/content.ts` owns the reader and panel lifecycle; `src/export.ts` owns each download.
-- `src/safari/` contains the native browser API types and bounded JSON port transport.
-- `src/assets.ts`, `src/resource.ts`, and `src/io.ts` handle resource budgets, policy, and cancellable I/O.
-- `src/weread/` contains the WeRead client and protocol. Preserve reference vectors and signed request behavior; consult EwenYoung/weread-plus when changing the export flow.
-- `src/epub/` handles XHTML, CSS, metadata, and the native CompressionStream-based ZIP writer. Generate EPUB 3 only, with XHTML navigation and no NCX fallback. Preserve EPUB OCF rules and validate with EPUBCheck.
-- `src/ui/` contains the native panel; `public/` contains the manifest and icons.
+- `src/content.ts` owns the reader and panel lifecycle. `src/export.ts` owns each export task.
+- `src/safari/` defines browser APIs and handles bounded JSON port transfers.
+- `src/assets.ts`, `src/resource.ts`, and `src/io.ts` handle resource budgets, URL policy, and cancellable I/O.
+- `src/weread/` owns the WeRead client and protocol. Preserve signed requests and the reference vectors. Consult [WeRead Plus](https://github.com/EwenYoung/weread-plus) when changing the export flow.
+- `src/epub/` owns XHTML, CSS, metadata, and the native `CompressionStream` ZIP writer. Generate EPUB 3 with XHTML navigation, preserve EPUB Open Container Format rules, and validate output with EPUBCheck.
+- `src/ui/` owns the download panel. `public/` holds the manifest template and icons.
 
-Use Latest stable macOS, Safari, WebKit, Node.js Current, pnpm, EPUBCheck, jq, TypeScript, Rolldown, Oxlint, Oxfmt, Node.js types, and GitHub Actions. Keep every direct development dependency at the `latest` tag; refresh with `pnpm update`, validate, and commit the resulting lockfile. Retain stable explicit Action release tags; let Dependabot track their updates. Use Homebrew for local EPUBCheck and jq; jq is an agent tool for JSON inspection, not a runtime dependency. Use ES2025 and the Safari 27 build target. Keep strict TypeScript and zero third-party runtime dependencies. Run `pnpm check` and perform [Safari acceptance](tests/SAFARI.md) before publishing.
+## Implementation
 
-## Coding guidelines
+- Keep browser entry points small and protocol details in the WeRead modules.
+- Use one cancellation signal per export. Pass it to requests, waits, resource workers, and ZIP compression.
+- Validate external data at its boundary and retain precise types after validation.
+- Keep extension permissions scoped to the reader and supported resource hosts. Apply URL policy before fetching resources, omit credentials, reject redirects, and bound streamed response sizes.
+- Use native APIs, strict TypeScript, and zero third-party runtime dependencies. Keep the ES2025 and Safari 27 targets.
 
-- Keep browser entry points small and keep WeRead protocol details in the client and protocol modules.
-- Give each download one cancellation signal. Pass it to network requests, waits, resource workers, and ZIP compression.
-- Validate external data at its boundary. Preserve precise types after validation.
-- Prefer native platform APIs and keep extension permissions scoped to the reader and supported resource hosts.
-- Apply URL policy before fetching resources, omit credentials, reject redirects, and bound streamed response sizes.
+## Toolchain and validation
+
+- Use the latest stable macOS, Safari, WebKit, pnpm, EPUBCheck, and `jq`, plus Node.js Current. Install EPUBCheck and `jq` through Homebrew. Use `jq` for JSON inspection.
+- Keep each direct development dependency on the `latest` tag. Use `pnpm install --frozen-lockfile` for a reproducible install. Use `pnpm update` to refresh the lockfile, then validate and commit it with the dependency update.
+- Pin GitHub Actions to explicit stable release tags and let Dependabot track updates.
+- Run `pnpm check` and complete [Safari acceptance](tests/SAFARI.md) before publishing. CI checks the source, EPUB output, build, and release ZIP on macOS.
+
+## Release preparation
+
+1. Confirm the authorized version and update `package.json` and `CHANGELOG.md`. The build writes the package version into `extension/manifest.json`.
+2. Run `pnpm release` to run the project checks and create `BookExport.zip`. Verify the archive and complete Safari acceptance.
+3. Follow the [release communication requirements](WRITING.md#release-communication) to verify and synchronize the GitHub release and Linear project update.

@@ -1,161 +1,170 @@
 # Changelog
 
-## Unreleased (0.5.0)
+Dates use Asia/Shanghai. The 0.3.0 release published shortly after midnight on November 28 in that time zone. Version 0.1.0 is a Git tag without a corresponding GitHub Release, so its date comes from the tag.
 
-- Migrate to a macOS 27+ Safari temporary web extension with native browser APIs.
-- Use ES2025 and Safari 27 build targets, bounded Base64 port transport, and cancellable native task yielding.
-- Preserve the WeRead protocol, chapter styles, resource budgets, and native ZIP writer.
-- Replace the previous browser-specific tooling with macOS CI, Homebrew EPUBCheck and jq, and Safari validation.
-- Use system fonts and remove unused platform-specific assets.
-- Bound stalled resource transfers, decode Base64 chunks in place, and test cancellation and disconnection.
-- Yield during ZIP assembly even when all entries are small; strengthen the Safari fixture and clarify the release requirements.
-- Consolidate port cleanup, validate chunk offsets, account for temporary transfer allocations, and cancel exports on page exit.
-- Simplify build targets and run independent source checks in macOS CI.
-- Skip unnecessary CSS declaration rewrites, release chapter indexes before packaging, and make bounded reads reject promptly even if stream cancellation stalls.
-- Resolve Latest development tools in CI and show formatting corrections when checks fail.
-- Verify release contents against the manifest, validate transfer limits before allocation, and correct the native Safari image fixture.
-- Keep the download panel central to the export workflow, use native progress controls, and display actionable download states.
-- Generate EPUB 3 only, simplify macOS filenames, and remove unused resource counters.
-- Refine the native Safari download popover, render only while open, isolate reader interactions, and exercise the panel in the WebKit smoke test.
-- Overlap stylesheet retrieval with resource discovery, apply the shard interval to stylesheets, fill unused resource slots when reservations are released, and stop further requests on explicit server throttling.
-- Correct chapter completion accounting, preserve resource failure reporting during throttled recovery, and improve download panel keyboard focus and live status.
-- Reduce protocol decode allocations, skip irrelevant chapter scans during resource recovery, reuse consecutive normalized stylesheets, and use neutral styles when chapter-specific CSS is missing.
-- Avoid duplicate resource discovery, unnecessary CSS processing and HTML fallback copies. Store ZIP entries without compression when deflate would enlarge them.
-- Consolidate development guidelines in AGENTS.md and sync changed static build inputs independently.
+## Unreleased
 
-## v0.4.8 - 2026-11-29
+**Compatibility change.** Build and load BookExport as a temporary extension on macOS 27 or later with Safari 27 or later. The Safari migration is in development for 0.5.0. See the [installation instructions](README.md#installation).
 
-- Preserve chapter-specific stylesheets and their relative image and font URLs. Share identical normalized stylesheets across chapters.
-- Recover space from decorations on missing images before retrying required illustrations.
-- Enter maintenance.
+### Improvements
 
-## v0.4.7 - 2026-11-28
+- Keep export controls in a native Safari panel with accessible progress, keyboard focus, and clear cancellation, retry, and completion states.
+- Generate EPUB 3 with XHTML navigation and use neutral styling when missing chapter styles cannot be inferred safely.
+- Report WeRead rate limits and display the server’s retry guidance when available.
 
-- Reclaim space from unused resources before retrying budget-limited downloads. Reevaluate a previously mismatched resource when a later chapter uses its actual type.
-- Show a single warning when the book stylesheet cannot be retrieved or decoded. Clear it when a later chapter supplies the stylesheet.
+### Optimizations
 
-## v0.4.6 - 2026-11-28
+- Overlap stylesheet retrieval with resource discovery and use available download slots as resource reservations are freed.
+- Reduce allocation and repeated work when decoding WeRead responses, normalizing styles, finding referenced resources, and preparing chapters.
+- Store ZIP entries without compression when deflate would make them larger.
 
-### Fixed
+### Fixes
 
-- Preserve chapters and illustrations when WeRead returns well-formed markup without the XHTML namespace.
+- Count completed chapters accurately and retain resource failure details when the server throttles recovery requests.
+- Cancel exports when the reader navigates away or closes, and terminate stalled transfers and response reads promptly.
 
-## v0.4.5 - 2026-11-28
+### Security
 
-### Fixed
+- Limit resource requests to authorized reader frames. Validate transfer offsets and sizes before accepting data or allocating buffers.
 
-- Preserve chapter bodies in WeRead XHTML with external doctypes. Stop exports when a chapter with a positive word count has no usable content.
-- Let the popup grow for long book titles and show red errors directly below the title.
-- Replace the close button's blue focus ring with a neutral keyboard focus indicator.
+### Removed
 
-### Changed
+- Remove Chromium support from the current build and drop the legacy NCX navigation file from exported EPUBs.
 
-- Set the popup to 300 px wide and at least 280 px tall, with an 18 px wordmark and 14 px spacing.
+## 0.4.8 - 2026-11-29
 
-## v0.4.4 - 2026-11-28
+### Optimizations
 
-### Fixed
+- Share identical normalized stylesheets across chapters.
 
-- Surface actionable export errors while keeping the download panel compact. Explain how to retry when WeRead returns no catalog.
-- Keep HTML fallback parsing inert and retain document language, base URLs, and body attributes.
-- Export valid zero-word and image-only chapters, retain section headings, and resolve shared chapter URLs by fragment.
-- Release incompatible resource bytes promptly and retain usable CSS layers and font sources.
+### Fixes
 
-### Tests
+- Preserve chapter-specific stylesheets and resolve relative image and font URLs against each stylesheet’s source.
+- Reclaim bytes from decorations on unavailable images to retry required illustrations. Restore the decorations when their parent image becomes available.
 
-- Verify parsing and redirects against a controlled HTTPS server in Chrome.
-- Stress the resource budget with an incompatible response and add a two-tab benchmark.
+## 0.4.7 - 2026-11-28
 
-## v0.4.3 - 2026-11-28
+### Fixes
 
-### Changed
+- Reclaim bytes from unreferenced resources and retry eligible downloads within the resource budget.
+- Reevaluate shared URLs when a later chapter references a resource using its actual type.
+- Show a single warning when the original stylesheet cannot be retrieved or decoded. Clear the warning if a later request supplies the stylesheet.
 
-- Use a bundled Teko wordmark in a narrower download panel.
-- Show progress without chapter-count text and use in-place completion and retry states.
-- Skip the final resource cooldown once every request has started.
+## 0.4.6 - 2026-11-28
 
-## v0.4.2 - 2026-11-28
+### Fixes
 
-### Fixed
+- Preserve chapters and illustrations when well-formed WeRead markup omits the XHTML namespace.
 
-- Preserve the contents and language of HTML chapters when XHTML parsing fails.
+## 0.4.5 - 2026-11-28
+
+### Improvements
+
+- Let the download panel expand for long book titles, place errors below the title, and give the close button a neutral keyboard focus indicator.
+
+### Fixes
+
+- Preserve chapter bodies in WeRead XHTML with external doctypes. Stop the export when a chapter with a positive word count has no usable content.
+
+## 0.4.4 - 2026-11-28
+
+### Improvements
+
+- Explain how to retry when WeRead returns no chapter catalog and keep download errors visible in the panel.
+
+### Optimizations
+
+- Release incompatible resource data promptly so it does not occupy the download budget.
+
+### Fixes
+
+- Preserve document language, base URLs, and body attributes when falling back to HTML parsing.
+- Export valid zero-word and image-only chapters, preserve section headings, and resolve shared chapter URLs by fragment.
+- Preserve usable CSS layers and font sources when some resources are unavailable.
+
+### Security
+
+- Keep fallback HTML parsing inert.
+
+## 0.4.3 - 2026-11-28
+
+### Improvements
+
+- Use a narrower download panel with a bundled Teko wordmark.
+- Show completion and retry in the same panel and use a progress bar without chapter-count text.
+
+### Optimizations
+
+- Skip the final resource cooldown once all queued requests have started.
+
+## 0.4.2 - 2026-11-28
+
+### Improvements
+
+- Build the extension into `extension/` and package it as `BookExport.zip`.
+
+### Optimizations
+
+- Include only referenced resources in the EPUB, assemble large ZIP entries incrementally, and yield during large checksums to keep cancellation responsive.
+
+### Fixes
+
+- Preserve chapter contents and language when XHTML parsing falls back to HTML.
 - Preserve links to unavailable illustrations and retain working CSS image candidates.
-- Include only referenced resources in the exported EPUB.
 
-### Changed
+## 0.4.1 - 2026-11-28
 
-- Build to `extension/` and replace the root `BookExport.zip` on each release.
-- Consolidate project history in this changelog.
-- Yield during large ZIP checksums and assemble large entries incrementally.
+### Improvements
 
-### Tests
-
-- Exercise simultaneous tabs, Service Worker termination, packaging cancellation, and the full-book resource limit in Chrome.
-- Add repeatable Chrome benchmarks for shared and large image resources.
-
-## v0.4.1 - 2026-11-28
-
-### Changed
-
-- Download chapter resources in parallel through a bounded queue and reuse resources across chapters.
-- Release chapter documents sooner and bound memory used by chapter text and downloaded resources.
-- Preserve EPUB language, nested contents, internal links, SVG, and MathML.
+- Preserve EPUB language metadata, nested navigation, internal links, SVG, and MathML.
 - Report unavailable resources when handing the EPUB off to Chrome.
 
-### Fixed
+### Optimizations
 
-- Cancel pending and active work when a download is cancelled or the reader navigates.
+- Download chapter resources through a bounded parallel queue, reuse resources across chapters, and release chapter documents sooner.
+
+### Fixes
+
+- Stop pending and active work when the user cancels or navigates away from the reader.
 - Normalize filenames and validate EPUB ZIP entries.
 
 ### Security
 
-- Allow direct requests to approved resource hosts without credentials and reject redirects.
-- Enforce response size limits and remove unsafe markup and styles.
+- Restrict resource requests to approved hosts, omit credentials, reject redirects, and enforce response size limits.
+- Remove unsafe markup and styles from exported content.
 
-## v0.4.0 - 2026-11-28
+## 0.4.0 - 2026-11-28
 
-### Changed
+### Improvements
 
-- Build strict TypeScript with Rolldown and a reproducible pnpm lockfile.
-- Use a native popover with system theme support and an accessible progress bar.
-- Transfer image bytes directly, deduplicate images across chapters, and bound concurrent downloads.
-- Package EPUBs as blobs with native compression and cancellation.
+- Use a native download popover that follows the system theme and exposes an accessible progress bar.
 
-### Tests
+### Optimizations
 
-- Check formatting, lint, and TypeScript in CI.
-- Verify the built extension and validate the downloaded EPUB in Chrome.
+- Transfer image bytes directly, deduplicate images across chapters, and limit concurrent downloads.
+- Package EPUBs as blobs using native compression and support cancellation during packaging.
 
-## v0.3.0 - 2026-11-28
+## 0.3.0 - 2026-11-28
 
-### Fixed
+### Fixes
 
-- Omit the creator field when WeRead provides no author.
-- Time out stalled reader and chapter requests after 20 seconds and show how to retry the download.
+- Omit creator metadata when WeRead provides no author.
+- Time out stalled reader and chapter requests after 20 seconds and explain how to retry the download.
 
-### Tests
+## 0.2.0 - 2026-11-27
 
-- Download a complete EPUB in Chrome and validate it with EPUBCheck in CI.
-- Cover timeouts while waiting for the reader and while reading a chapter response.
+### Improvements
 
-## v0.2.0 - 2026-11-27
+- Open the download panel inside the reader from the toolbar. Keep exports running when the panel closes so users can reopen it to check progress or cancel.
+- Show progress for chapter downloads and EPUB packaging, and remove the WeRead suffix from the displayed book title.
 
-### Changed
+### Fixes
 
-- Open the download panel in the WeRead reader when the toolbar action is clicked.
-- Keep downloads running when the panel closes. Reopen it to check progress or cancel.
-- Show animated progress for chapter downloads and EPUB packaging. Remove the WeRead suffix from the displayed book title.
+- Cancel active reader and image requests and interrupt retry waits before restarting an export.
 
-### Fixed
+## 0.1.0 - 2026-11-27
 
-- Cancel in-flight reader and image requests and interrupt retry waits before restarting an export.
+### Features
 
-### Build and tests
-
-- Run EPUB unit tests and a Chrome download smoke test in GitHub Actions.
-- Publish an installable extension ZIP with the upstream MIT license.
-
-## v0.1.0 - 2026-11-27
-
-- Released BookExport as a WeRead EPUB download extension with no third-party npm dependencies.
-- Added a toolbar download interface with chapter progress and cancellation.
+- Export WeRead EPUB books through a browser extension with no third-party npm dependencies.
+- Start downloads from the toolbar and track chapter progress or cancel from the download panel.

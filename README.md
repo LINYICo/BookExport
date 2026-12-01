@@ -1,65 +1,96 @@
 # BookExport
 
-BookExport is a Safari Web Extension for macOS 27+ that exports WeRead books as EPUB 3 files with chapters, a table of contents, original styles, and available illustrations. It uses your signed-in WeRead session and packages files locally. Export only books you have permission to save.
+BookExport is a temporary Safari Web Extension for macOS that exports EPUB-format books from [WeRead](https://weread.qq.com/) as EPUB 3 files. It uses your signed-in WeRead session and packages each file locally.
 
-## Install
+## Features
 
-1. Use a Safari-compatible release (0.5.0 or later) from [GitHub Releases](https://github.com/LINYICo/BookExport/releases), or build from main with pnpm release. Extract BookExport.zip.
-2. Use Safari 27 or later. Enable developer features in Safari Settings > Advanced.
-3. In Safari Settings > Developer, choose Add Temporary Extension and select the extracted folder containing manifest.json. Authorize unsigned extensions if prompted.
-4. Grant the extension access to WeRead and the supported resource hosts when prompted.
+- Export chapters, a linked table of contents, chapter styles, and available illustrations.
+- Follow progress in the download panel. Close and reopen it while an export runs, or use **Cancel download** to stop the export.
+- Get a summary when the EPUB is ready, including a count of unavailable illustrations. The EPUB includes placeholders for those images.
 
-Temporary extensions are removed by Safari when it quits or after 24 hours. Load the extension again when needed. No Xcode project or native app is required. See [Apple's installation instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension).
+## Requirements
 
-## Export
+Use macOS 27 or later, Safari 27 or later, and a WeRead account with access to the book. BookExport supports EPUB-format books. Export only books you have permission to save.
 
-Sign in to WeRead, open a book, and click BookExport in the Safari toolbar. Select Download EPUB. The download panel displays the current stage and chapter progress. You can close and reopen it to check progress, cancel, retry, or download again. Keep the reader tab open until the EPUB is sent to Safari Downloads.
+## Installation
 
-BookExport exports EPUB-format books as EPUB 3 only. Unavailable images are replaced with placeholders and counted in the result. Resource requests use scoped HTTPS hosts, omit credentials, reject redirects, and have bounded sizes. Chapter requests remain sequential. Explicit server throttling stops the affected download requests; WeRead Retry-After guidance is shown to the user.
+The Safari build is available from the `main` branch. Published releases through `v0.4.8` target Chromium.
+
+1. Install the build tools with Homebrew, then build the extension from the [source repository](https://github.com/LINYICo/BookExport).
+
+    ```sh
+    brew install node pnpm
+    git clone https://github.com/LINYICo/BookExport.git
+    cd BookExport
+    pnpm install --frozen-lockfile
+    pnpm build
+    ```
+
+2. In Safari, open **Safari > Settings > Advanced** and enable **Show features for web developers**.
+3. In **Safari > Settings > Developer**, choose **Add Temporary Extension…** and select the generated `extension/` folder. Approve the unsigned extension when prompted.
+4. Enable BookExport in **Safari > Settings > Extensions** if needed, and grant access to WeRead and the supported resource hosts when Safari asks.
+
+Safari removes temporary extensions after 24 hours or when you quit Safari. Repeat the installation when needed. See [Apple’s temporary extension instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension).
+
+## Usage
+
+1. Sign in to WeRead and open the book in its web reader.
+2. Click **BookExport** in the Safari toolbar, then click **Download EPUB**.
+3. Keep the reader tab open until the EPUB appears in Safari Downloads. If a download fails, follow the message in the panel and use **Retry download**.
+
+## Tech stack
+
+| Category           | Technology              | Details                                                         |
+| ------------------ | ----------------------- | --------------------------------------------------------------- |
+| Browser            | Safari Web Extensions   | Manifest V3, a content script, and a background service worker  |
+| Language and build | TypeScript, Rolldown    | Strict TypeScript with ES2025 and Safari 27 targets             |
+| File format        | EPUB 3, Web Streams API | XHTML navigation and local ZIP assembly with native compression |
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Toolbar["Safari toolbar"] --> Background["Background service worker"]
+    Background -->|Toggle panel| Reader["WeRead content script and download panel"]
+    Reader --> Export["Export task"]
+    Export -->|Signed-in chapter and stylesheet requests| WeRead["WeRead"]
+    Export <-->|Bounded resource port| Background
+    Background -->|Credential-free HTTPS requests| Hosts["Approved resource hosts"]
+    Export --> EPUB["EPUB 3 builder"]
+    EPUB --> Downloads["Safari Downloads"]
+```
+
+The service worker handles resource downloads for approved HTTPS hosts. It omits credentials, rejects redirects, and enforces response size limits. The extension has zero third-party runtime dependencies. The WeRead protocol follows the reference behavior in [WeRead Plus](https://github.com/EwenYoung/weread-plus).
+
+## Project structure
+
+```text
+.
+├── public/               Extension manifest and icons
+├── scripts/              Build and release scripts
+├── src/
+│   ├── background.ts     Toolbar action and resource requests
+│   ├── content.ts        Reader and panel lifecycle
+│   ├── export.ts         Download coordination and cancellation
+│   ├── epub/             XHTML, CSS, metadata, and ZIP packaging
+│   ├── safari/           Browser API types and port transport
+│   ├── ui/               Download panel
+│   └── weread/           WeRead client and signing protocol
+└── tests/                Node tests, Safari fixture, and acceptance guide
+```
 
 ## Development
 
-All development tools follow the latest stable release. Homebrew manages EPUBCheck's dependencies.
+Use Node.js Current and pnpm. Install EPUBCheck for the tests and `jq` for JSON inspection. Run the project checks from the repository root.
 
-| Tool | Version |
-| --- | --- |
-| macOS / Safari / WebKit | Latest (27+) |
-| Node.js | Latest (Current) |
-| pnpm | Latest |
-| TypeScript / Node.js types | Latest |
-| Rolldown | Latest |
-| Oxlint / Oxfmt | Latest |
-| EPUBCheck / jq | Latest |
-| Safari Web Inspector / SafariDriver | Latest (system) |
-| GitHub Actions | Latest stable releases |
+```sh
+brew install epubcheck jq
+pnpm check
+```
 
-    brew update
-    brew install node pnpm epubcheck jq
-    brew upgrade node pnpm epubcheck jq
-    pnpm install
-    pnpm update
+Run `pnpm dev` to rebuild on changes. Reload the temporary extension and reader tab to pick up the new build. Use Safari Web Inspector to inspect the content script and background service worker.
 
-All direct development dependencies use the `latest` distribution tag. Commit the updated lockfile after validation. CI first checks the committed lockfile, then resolves the latest tools before running the checks. If CI prints a lockfile diff, refresh and commit it locally after validation. The release archive contains only the manifest and its declared scripts, icons, and license. Dependabot checks npm and GitHub Actions updates daily. The compilation target remains ES2025 and Safari 27 until a newer stable language target is supported. Build output uses native WebKit APIs and has no third-party runtime dependencies.
-
-    pnpm dev
-    pnpm build
-    pnpm format
-    pnpm lint
-    pnpm test
-    pnpm check
-    pnpm release
-
-Load the generated extension/ folder as a temporary extension. Watch mode rebuilds the scripts and static resources; reload the extension and reader after changes. Use Safari Web Inspector to debug the content and background scripts.
-
-The Node tests preserve the original protocol vectors, validate resource policy and cancellation, and run EPUBCheck on generated books. GitHub Actions runs source and EPUB checks on macOS. For real WebKit validation and temporary-extension acceptance, follow [Safari testing](tests/SAFARI.md). The hosted macOS CI job checks the build and EPUB output, but its runner version may differ from macOS 27. Real extension acceptance requires Safari 27+ on macOS 27+.
-
-Run pnpm release to run the checks and package BookExport.zip. Update package.json and CHANGELOG.md before releasing. Use jq to inspect JSON configuration and test responses.
-
-## References
-
-- [WeRead Plus](https://github.com/EwenYoung/weread-plus): original export implementation and reference behavior.
-- [WebKit for Safari 27.2](https://webkit.org/blog/18515/webkit-features-for-safari-27-2/)
-- [EPUB 3.3](https://www.w3.org/TR/epub-33/)
+Follow the [Safari acceptance guide](tests/SAFARI.md) before publishing. See [repository instructions](AGENTS.md) for toolchain and release details and the [changelog](CHANGELOG.md) for version history.
 
 ## License
 

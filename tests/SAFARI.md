@@ -1,23 +1,37 @@
 # Safari acceptance
 
-Run pnpm check first. Test on macOS 27+ with the latest stable Safari. The browser-core smoke test uses actual Safari through WebDriver; it does not install or exercise the extension.
+Use the latest stable Safari on macOS 27 or later. Run `pnpm check` before browser testing. Record the macOS and Safari versions, EPUBCheck results, elapsed times for the export scenarios, and any failures.
 
-## Native WebKit smoke test
+## WebKit smoke test
 
-Enable Develop > Allow Remote Automation in Safari. If needed, run safaridriver --enable. Start safaridriver -p 4444 in a terminal, then run pnpm test:safari. The test builds a fixture with the project target, exercises the native download panel and EPUB code in Safari, and validates the resulting EPUB using the Homebrew epubcheck executable. Stop the driver afterward.
+Safari WebDriver exercises the download panel and EPUB code with a local fixture. The full extension test uses a separately installed temporary extension and a signed-in WeRead session.
+
+1. In Safari, choose **Develop > Allow Remote Automation**. If the driver requires authorization, run `safaridriver --enable`.
+2. Start the driver in one terminal.
+
+    ```sh
+    safaridriver -p 4444
+    ```
+
+3. Run the smoke test from the repository root in another terminal. Install EPUBCheck through Homebrew before running it.
+
+    ```sh
+    pnpm test:safari
+    ```
+
+4. Confirm the fixture passes EPUBCheck with warnings treated as failures, then stop the driver.
 
 ## Temporary extension
 
-Load extension/ through Safari Settings > Developer > Add Temporary Extension. Test only books you have permission to export.
+Build with `pnpm build` and [load the generated extension](../README.md#installation) in Safari. Sign in to WeRead and use books you have permission to export.
 
-- Verify the toolbar opens the panel only on WeRead and that the reader, CDN, and download permissions are sufficient.
-- Check the existing layout in light and dark appearance, narrow windows, page zoom, and keyboard navigation. Verify Escape, the close button, outside clicks, focus outlines, and reader shortcuts.
-- Close the panel during export and reopen it from the toolbar. Confirm the current stage and progress appear immediately, cancellation and retry work, and completed exports offer Download again.
-- Export a short book, a book with illustrations, and a book with separate chapter styles. Check the EPUB with epubcheck --failonwarnings and open it in Apple Books; compare chapter order, hierarchy, links, images, and typography.
-- Verify missing-resource placeholders, blocked redirects, and messages for session expiry, network failures, and resource limits.
-- Cancel during chapter retrieval, resource retrieval, and packaging. Retry after cancellation. Navigate between books and close/reopen the panel. Confirm no stale task downloads.
-- Test simultaneous exports in two reader tabs and an image-heavy book. Observe requests, transfer chunks, memory and cancellation in Web Inspector. Record Safari and macOS versions, EPUBCheck results, elapsed time, and any failures.
-- Inspect the background service worker after suspension or disconnection; verify a new export works and a failed request does not hang.
-- Verify that the EPUB appears in Safari Downloads. A completed panel alone is not proof of a successful download.
+- Open an eligible reader tab and a tab outside WeRead. Confirm the toolbar opens the panel on WeRead, **Download EPUB** is available on eligible reader pages, and the granted permissions suffice for chapter and resource downloads.
+- Check light and dark appearance, narrow windows, and page zoom. Test keyboard navigation, focus indicators, Escape, the close button, outside clicks, and reader shortcuts.
+- Start an export, close the panel, and reopen it from the toolbar. Confirm the current stage and progress are visible. Check **Cancel download**, **Retry download**, and **Download again** in their corresponding states.
+- Export a short book, an illustrated book, and a book with chapter-specific styles. Confirm each file appears in Safari Downloads, validate it with `epubcheck --failonwarnings <path-to-epub>`, and compare chapter order, navigation, links, images, and typography in Apple Books.
+- Check placeholders and notices for unavailable resources. Verify blocked redirects and messages for an expired session, a failed request, and resource limits.
+- Cancel during chapter retrieval, resource retrieval, and packaging. Retry after cancellation, navigate between books, and reopen the panel. Check Safari Downloads for unexpected files.
+- Export simultaneously in two reader tabs and test an image-heavy book. Inspect requests, transfer chunks, memory, and cancellation in Safari Web Inspector.
+- Inspect the background service worker after suspension or disconnection. Confirm a new export works and a failed request ends without hanging.
 
-The hosted CI runner may use an older macOS version. The browser automation session is separate from the user's Safari profile. Full extension acceptance remains a manual release gate; do not claim it has passed based only on the Node or WebDriver smoke tests.
+GitHub Actions checks the source, EPUB output, and release archive. Record the WebKit smoke test and temporary extension results separately. Complete the temporary extension checks before publishing.
