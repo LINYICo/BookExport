@@ -35,7 +35,6 @@ afterEach(() => {
     mock.restore();
 });
 
-
 const GOLDEN_E = {
     '43208843': 'c9c321c07293508bc9c79df',
     '42': 'a1d32a6022aa1d0c6e83eb4',
@@ -84,7 +83,6 @@ const GOLDEN_DECODED = DECODE_PARA.repeat(8) + '<p>\uFFFF</p>'.repeat(8);
 
 const GOLDEN_PAYLOAD = GOLDEN_SHARDS.map((shard) => shard.slice(32)).join('');
 
-
 test('md5Hex matches known vectors and Node crypto', () => {
     assert.equal(md5Hex(''), 'd41d8cd98f00b204e9800998ecf8427e');
     assert.equal(md5Hex('abc'), '900150983cd24fb0d6963f7d28e17f72');
@@ -97,13 +95,11 @@ test('md5Hex matches known vectors and Node crypto', () => {
     assert.equal(md5Hex(bytes), expected);
 });
 
-
 test('wereadE matches reference vectors for numeric, multi-block, and Unicode input', () => {
     for (const [input, expected] of Object.entries(GOLDEN_E)) {
         assert.equal(wereadE(input), expected, input);
     }
 });
-
 
 test('sortedQuery sorts parameters by key', () => {
     const params = {
@@ -123,7 +119,6 @@ test('sortedQuery sorts parameters by key', () => {
 test('wereadSign matches the reference signature', () => {
     assert.equal(wereadSign(GOLDEN_QUERY), GOLDEN_SIGN);
 });
-
 
 test('buildContentParams matches the reference with fixed time and randomness', () => {
     const params = buildContentParams({
@@ -158,7 +153,6 @@ test('buildContentParams sets st to 1 for CSS shards', () => {
     });
     assert.equal(params.st, 1);
 });
-
 
 test('checkedBody verifies checksums and treats short responses as empty', () => {
     const body = 'hello-shard-body';
@@ -195,7 +189,6 @@ test('prefix-only shards decode to an empty string', () => {
     assert.equal(decodeContentShards(empty, empty, empty), '');
 });
 
-
 test('parseReaderState extracts book metadata and psvts', () => {
     const state = parseReaderState({
         reader: {
@@ -221,7 +214,6 @@ test('parseReaderState requires a book ID and uses it as the fallback title', ()
     const state = parseReaderState({ reader: { bookInfo: { bookId: '42' }, psvts: '' } });
     assert.equal(state.title, '42');
 });
-
 
 test('normalizeCatalog accepts data, books, and unwrapped lists', () => {
     const chapters = [{ chapterUid: 1, title: 'Chapter One', wordCount: 100 }];
@@ -292,7 +284,6 @@ test('makeChapterXhtml includes the title, stylesheet link, and chapter body', (
     assert.ok(xhtml.includes('href="../styles/weread.css"'));
     assert.ok(xhtml.includes('<p>Chapter text</p>'));
 });
-
 
 function readZipEntries(archive: Uint8Array<ArrayBuffer>) {
     const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
@@ -646,7 +637,6 @@ test('createEbookExport reports non-JSON chapterInfos responses', async () => {
     );
     assert.doesNotMatch(ex.viewState().message, /Blocked by gateway/);
 });
-
 
 test('sanitizeFilename removes invalid filename characters', () => {
     assert.equal(sanitizeFilename('a/b:c*d?"<>|'), 'abc*d?"<>|');

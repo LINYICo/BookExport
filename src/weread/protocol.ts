@@ -69,7 +69,6 @@ export function md5Hex(input: string | Uint8Array) {
     return md5Digest(typeof input === 'string' ? new TextEncoder().encode(input) : input).toHex();
 }
 
-
 export function wereadE(value: string | number) {
     const s = String(value);
     const hash = md5Hex(s);
@@ -97,7 +96,6 @@ export function wereadE(value: string | number) {
     result += md5Hex(result).slice(0, 3);
     return result;
 }
-
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -171,7 +169,6 @@ export function buildContentParams({
     };
     return { ...params, s: wereadSign(sortedQuery(params)) };
 }
-
 
 export function checkedBody(responseText: string) {
     if (responseText.length <= 32) return '';

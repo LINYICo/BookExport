@@ -193,7 +193,8 @@ export function receiveResource(
 
 export function createResourceFetcher(
     connect: () => Port = () => browser.runtime.connect({ name: resourcePort }),
-    send: (message: unknown) => Promise<unknown> = (message) => browser.runtime.sendMessage(message),
+    send: (message: unknown) => Promise<unknown> = (message) =>
+        browser.runtime.sendMessage(message),
 ): FetchAsset {
     let useMessages = false;
     return async (url, limit, signal) => {
