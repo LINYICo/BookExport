@@ -6,7 +6,7 @@ Use the latest stable Safari on macOS 27 or later. Run `pnpm check` before brows
 
 Safari WebDriver exercises the download panel and EPUB code with a local fixture. The full extension test uses a separately installed temporary extension and a signed-in WeRead session.
 
-1. In Safari, choose **Develop > Allow Remote Automation**. If the driver requires authorization, run `safaridriver --enable`.
+1. In **Safari > Settings > Developer**, enable **Allow remote automation and external agents**. If the driver requires authorization, run `safaridriver --enable`.
 2. Start the driver in one terminal.
 
     ```sh
@@ -20,6 +20,8 @@ Safari WebDriver exercises the download panel and EPUB code with a local fixture
     ```
 
 4. Confirm the fixture passes EPUBCheck with warnings treated as failures, then stop the driver.
+
+If SafariDriver times out while creating a session, finish any active exports, quit Safari, and rerun the smoke test so SafariDriver can launch a fresh session. Safari removes temporary extensions on quit. Load BookExport again for the extension checks.
 
 ## Temporary extension
 

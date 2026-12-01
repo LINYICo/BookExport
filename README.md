@@ -60,7 +60,7 @@ flowchart TD
     EPUB --> Downloads["Safari Downloads"]
 ```
 
-The service worker handles resource downloads for approved HTTPS hosts. It omits credentials, rejects redirects, and enforces response size limits. The extension has zero third-party runtime dependencies. The WeRead protocol follows the reference behavior in [WeRead Plus](https://github.com/EwenYoung/weread-plus).
+The service worker handles resource downloads for approved HTTPS hosts. It omits credentials, rejects redirects, and enforces response size limits. Images that require a redirect or lack a usable download URL appear as placeholders. The extension has zero third-party runtime dependencies. The WeRead protocol follows the reference behavior in [WeRead Plus](https://github.com/EwenYoung/weread-plus).
 
 ## Project structure
 
