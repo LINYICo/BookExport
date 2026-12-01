@@ -41,12 +41,9 @@ jobs:
             - name: Check formatting
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
               run: bun run format:check
-            - name: Lint
+            - name: Lint and typecheck
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-              run: bun run lint
-            - name: Typecheck
-              if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-              run: bun run typecheck
+              run: bun run check:code
             - name: Test protocol, resources, and EPUB
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
               run: bun run test:coverage

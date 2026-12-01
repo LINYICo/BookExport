@@ -30,11 +30,16 @@ import { buildEpub, completeChapterStyles, sanitizeFilename } from '../../src/ep
 import { createEbookExport } from '../../src/export.ts';
 import { buildZip } from '../../src/epub/zip.ts';
 
-afterEach(() => mock.restore());
+afterEach(() => {
+    mock.restore();
+});
 
 function mockFetch(handler: (url: string, init: RequestInit) => Promise<Response>) {
     spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
-        handler(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, init ?? {}),
+        handler(
+            typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+            init ?? {},
+        ),
     );
 }
 
@@ -767,23 +772,22 @@ for (const step of ['reader request', 'chapter response body']) {
                 });
             }
             mockFetch(async (url, { signal }) => {
-                    assert.ok(signal);
-                    if (url === readerURL) {
-                        if (step === 'reader request') return waitForAbort(signal);
-                        return new Response(readerHtml);
-                    }
-                    if (url.endsWith('/chapterInfos')) return new Response(catalog);
-                    assert.ok(url.endsWith('/e_0'));
-                    pendingSignals.push(signal);
-                    return new Response(
-                        new ReadableStream({
-                            start(controller) {
-                                controller.enqueue(new TextEncoder().encode('first chunk'));
-                            },
-                        }),
-                    );
-                },
-            );
+                assert.ok(signal);
+                if (url === readerURL) {
+                    if (step === 'reader request') return waitForAbort(signal);
+                    return new Response(readerHtml);
+                }
+                if (url.endsWith('/chapterInfos')) return new Response(catalog);
+                assert.ok(url.endsWith('/e_0'));
+                pendingSignals.push(signal);
+                return new Response(
+                    new ReadableStream({
+                        start(controller) {
+                            controller.enqueue(new TextEncoder().encode('first chunk'));
+                        },
+                    }),
+                );
+            });
 
             const exporter = createEbookExport({
                 win: { location: { href: readerURL, pathname: '/web/reader/42' } },
@@ -853,8 +857,7 @@ test('ZIP cancels while compressing a large entry', async () => {
 test('access errors distinguish signing in from book permission without exposing response details', async () => {
     const exporter = createWeReadClient(new AbortController().signal, 1000, [], () => 0);
     let status = 401;
-    mockFetch(async () => new Response('private response text', { status }),
-    );
+    mockFetch(async () => new Response('private response text', { status }));
     await assert.rejects(
         exporter.reader('https://weread.qq.com/web/reader/sample'),
         (error: unknown) =>

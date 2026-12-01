@@ -71,7 +71,9 @@ if (process.argv.includes('--watch')) {
             if (
                 chunk.imports.length ||
                 chunk.dynamicImports.length ||
-                Object.keys(chunk.modules).some((id) => /(?:^|[/\\])node_modules[/\\]|^(?:bun|node):/.test(id))
+                Object.keys(chunk.modules).some((id) =>
+                    /(?:^|[/\\])node_modules[/\\]|^(?:bun|node):/.test(id),
+                )
             ) {
                 throw new Error('Extension bundle contains an external or development dependency.');
             }

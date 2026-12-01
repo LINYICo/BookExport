@@ -8,7 +8,9 @@ import {
     serveResource,
 } from '../../src/safari/messaging.ts';
 
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+    jest.useRealTimers();
+});
 
 function event<Args extends unknown[]>() {
     const listeners = new Set<(...args: Args) => void>();

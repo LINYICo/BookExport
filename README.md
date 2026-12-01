@@ -40,11 +40,11 @@ Safari removes temporary extensions after 24 hours or when you quit Safari. Repe
 
 ## Tech stack
 
-| Category           | Technology              | Details                                                         |
-| ------------------ | ----------------------- | --------------------------------------------------------------- |
-| Browser            | Safari Web Extensions   | Manifest V3, a content script, and a background service worker  |
-| Language and build | TypeScript, Bun, Rolldown    | Strict TypeScript with ES2025 and Safari 27 targets             |
-| File format        | EPUB 3, Web Streams API | XHTML navigation and local ZIP assembly with native compression |
+| Category           | Technology                | Details                                                         |
+| ------------------ | ------------------------- | --------------------------------------------------------------- |
+| Browser            | Safari Web Extensions     | Manifest V3, a content script, and a background service worker  |
+| Language and build | TypeScript, Bun, Rolldown | Strict TypeScript with ES2025 and Safari 27 targets             |
+| File format        | EPUB 3, Web Streams API   | XHTML navigation and local ZIP assembly with native compression |
 
 ## Architecture
 

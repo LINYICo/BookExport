@@ -7,17 +7,19 @@
     "scripts": {
         "dev": "bun scripts/build.ts --watch",
         "build": "bun scripts/build.ts --release",
-        "format": "oxfmt",
-        "format:check": "oxfmt --check",
-        "lint": "oxlint --type-aware --type-check src tests scripts rolldown.config.ts",
-        "typecheck": "tsrs --noEmit -p src/tsconfig.json && tsrs --noEmit -p tsconfig.json",
+        "format": "bun run --bun oxfmt",
+        "format:check": "bun run --bun oxfmt --check",
+        "lint": "bun run --bun oxlint --type-aware --type-check src tests scripts rolldown.config.ts",
+        "typecheck": "bun run --bun tsrs --noEmit -p src/tsconfig.json && bun run --bun tsrs --noEmit -p tsconfig.json",
         "test": "bun test --timeout 65000 tests/unit",
         "test:coverage": "bun test --timeout 65000 --coverage tests/unit",
         "test:safari": "bun tests/safari.test.ts",
-        "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build",
-        "release": "bun run check && bun scripts/release.ts",
-        "test:webview": "bun tests/safari.test.ts --webview"
+        "test:webview": "bun tests/safari.test.ts --webview",
+        "check:code": "bun run lint && bun run typecheck",
+        "check": "bun run format:check && bun run check:code && bun run test && bun run build",
+        "release": "bun run check && bun scripts/release.ts"
     },
+    "dependencies": {},
     "devDependencies": {
         "@types/bun": "latest",
         "@types/node": "latest",
@@ -25,6 +27,5 @@
         "oxlint": "latest",
         "rolldown": "latest",
         "tsrs": "latest"
-    },
-    "dependencies": {}
+    }
 }

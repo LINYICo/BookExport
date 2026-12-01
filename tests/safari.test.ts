@@ -44,7 +44,9 @@ await once(server, 'listening');
 const address = server.address();
 assert.ok(address && typeof address === 'object');
 async function validateOutput(output: unknown) {
-    assert.ok(output && typeof output === 'object' && 'data' in output && typeof output.data === 'string');
+    assert.ok(
+        output && typeof output === 'object' && 'data' in output && typeof output.data === 'string',
+    );
     const epub = join(workspace.path, 'fixture.epub');
     await writeFile(epub, Uint8Array.fromBase64(output.data));
     execFileSync('epubcheck', ['--failonwarnings', epub], { stdio: 'inherit' });

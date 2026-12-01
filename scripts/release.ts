@@ -58,9 +58,7 @@ try {
     const zip = join(staging, 'BookExport.zip');
     execFileSync('zip', ['-q', '-X', zip, ...files], { cwd: 'extension' });
     execFileSync('unzip', ['-tq', zip], { stdio: 'inherit' });
-    const entries = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' })
-        .trim()
-        .split('\n');
+    const entries = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).trim().split('\n');
     if (entries.length !== files.size || entries.some((file) => !files.has(file)))
         throw new Error('Release ZIP contains unexpected files.');
     await rename(zip, archive);
