@@ -20,7 +20,9 @@ for (const [name, tag] of Object.entries(manifest.devDependencies ?? {})) {
     const installed: { version: string } = await Bun.file(
         join('node_modules', name, 'package.json'),
     ).json();
-    if (!/^\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/.test(installed.version)) {
+    const stable = /^\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/.test(installed.version);
+    const approvedBeta = name === 'tsrs' && /^\d+\.\d+\.\d+-beta(?:\.tsrs\d+)?$/.test(installed.version);
+    if (!stable && !approvedBeta) {
         throw new Error(name + ' resolved to a non-stable version: ' + installed.version);
     }
     console.log(name + '@' + installed.version);

@@ -626,9 +626,7 @@ test('createEbookExport renews and retries empty shards and explains how to reco
     assert.ok(
         ex
             .viewState()
-            .message.includes(
-                'Your session may have expired or WeRead may be limiting requests',
-            ),
+            .message.includes('Your session may have expired or WeRead may be limiting requests'),
         'the error explains how to recover: ' + ex.viewState().message,
     );
 });
@@ -671,55 +669,51 @@ test('sanitizeFilename removes invalid filename characters', () => {
     assert.equal(sanitizeFilename(' /: '), 'bookexport');
 });
 
-test(
-    'cancelling during shard backoff finishes without renewing the session',
-    async () => {
-        const readerHtml =
-            '<script>window.__INITIAL_STATE__ = ' +
-            '{"reader":{"bookInfo":{"bookId":"42","title":"Test Book"},"psvts":"ps-token"}};(function(){});</script>';
-        const catalog = JSON.stringify({
-            data: [
-                {
-                    bookId: '42',
-                    updated: [{ chapterUid: 1, title: 'Chapter One', wordCount: 100 }],
-                },
-            ],
-        });
-        const calls: string[] = [];
-        const firstShard = Promise.withResolvers<void>();
-        const finished = Promise.withResolvers<void>();
-        mockFetch(async (url: string) => {
-            calls.push(url);
-            if (url.endsWith('/e_0')) {
-                firstShard.resolve();
-                return new Response('{}');
-            }
-            return new Response(url.endsWith('/chapterInfos') ? catalog : readerHtml);
-        });
+test('cancelling during shard backoff finishes without renewing the session', async () => {
+    const readerHtml =
+        '<script>window.__INITIAL_STATE__ = ' +
+        '{"reader":{"bookInfo":{"bookId":"42","title":"Test Book"},"psvts":"ps-token"}};(function(){});</script>';
+    const catalog = JSON.stringify({
+        data: [
+            {
+                bookId: '42',
+                updated: [{ chapterUid: 1, title: 'Chapter One', wordCount: 100 }],
+            },
+        ],
+    });
+    const calls: string[] = [];
+    const firstShard = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
+    mockFetch(async (url: string) => {
+        calls.push(url);
+        if (url.endsWith('/e_0')) {
+            firstShard.resolve();
+            return new Response('{}');
+        }
+        return new Response(url.endsWith('/chapterInfos') ? catalog : readerHtml);
+    });
 
-        const exporter = createEbookExport({
-            win: {
-                location: {
-                    href: 'https://weread.qq.com/web/reader/42',
-                    pathname: '/web/reader/42',
-                },
+    const exporter = createEbookExport({
+        win: {
+            location: {
+                href: 'https://weread.qq.com/web/reader/42',
+                pathname: '/web/reader/42',
             },
-            emptyRetryDelaysMs: [1000],
-            onStateChange: () => {
-                if (!exporter.viewState().running) finished.resolve();
-            },
-        });
-        exporter.toggle();
-        await firstShard.promise;
-        await new Promise((resolve) => setImmediate(resolve));
-        exporter.toggle();
-        await finished.promise;
-        assert.equal(exporter.viewState().message, 'Export cancelled');
-        assert.equal(calls.length, 3);
-        assert.ok(calls.at(-1)?.endsWith('/e_0'));
-    },
-    1500,
-);
+        },
+        emptyRetryDelaysMs: [1000],
+        onStateChange: () => {
+            if (!exporter.viewState().running) finished.resolve();
+        },
+    });
+    exporter.toggle();
+    await firstShard.promise;
+    await new Promise((resolve) => setImmediate(resolve));
+    exporter.toggle();
+    await finished.promise;
+    assert.equal(exporter.viewState().message, 'Export cancelled');
+    assert.equal(calls.length, 3);
+    assert.ok(calls.at(-1)?.endsWith('/e_0'));
+}, 1500);
 
 for (const step of ['reader request', 'chapter response body']) {
     test(

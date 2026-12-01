@@ -81,7 +81,7 @@ The service worker handles resource downloads for approved HTTPS hosts. It omits
 
 ## Development
 
-Use the latest stable Bun release. Bun runs development scripts, manages packages, and runs unit tests. Rolldown, Oxlint with tsgolint, Oxfmt, and TypeScript are development dependencies. The extension has no runtime package dependencies. Install EPUBCheck for the tests and `jq` for JSON inspection. Run the project checks from the repository root.
+Use the latest stable Bun release. Bun runs development scripts, manages packages, and runs unit tests. Rolldown, Oxlint, Oxfmt, and tsrs are development dependencies. The extension has no runtime package dependencies. Install EPUBCheck for the tests and `jq` for JSON inspection. Run the project checks from the repository root.
 
 ```sh
 brew install epubcheck jq
@@ -89,7 +89,7 @@ bun install --no-save
 bun run check
 ```
 
-Run `bun run test:coverage` to collect unit test coverage. Use `bun update --latest --no-save` to refresh installed dependencies. Direct dependencies use the latest stable release and no lockfile is committed. The checks reject prerelease development dependencies.
+Run `bun run test:coverage` to collect unit test coverage. Use `bun update --latest --no-save` to refresh installed dependencies. Direct dependencies use the latest stable release, except for the official tsrs beta until its stable release. No lockfile is committed. Checks reject other prerelease development dependencies.
 
 Run `bun run dev` to rebuild on changes. Reload the temporary extension and reader tab to pick up the new build. Use Safari Web Inspector to inspect the content script and background service worker.
 

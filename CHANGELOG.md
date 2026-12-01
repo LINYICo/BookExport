@@ -8,7 +8,7 @@ Dates use Asia/Shanghai. The 0.3.0 release published shortly after midnight on N
 
 ### Improvements
 
-- Migrate development, package management, and unit tests to Bun; use stable Oxlint type-aware linting and TypeScript project checks.
+- Migrate development, package management, and unit tests to Bun; use Oxlint type-aware linting and tsrs project checks.
 - Keep export controls in a native Safari panel with accessible progress, keyboard focus, and clear cancellation, retry, and completion states.
 - Generate EPUB 3 with XHTML navigation and use neutral styling when missing chapter styles cannot be inferred safely.
 - Report WeRead rate limits and display the server’s retry guidance when available.

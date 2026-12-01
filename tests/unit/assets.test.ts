@@ -128,25 +128,21 @@ test('the book queue enforces its bound and assigns paths in discovery order', a
     assert.equal(queue.result().unavailable, 1);
 });
 
-test(
-    'draining a finished resource queue skips the final cooldown',
-    async () => {
-        const cooling = Promise.withResolvers<void>();
-        const queue = createAssetQueue(
-            async () => ({ status: 'downloaded', data: png }),
-            testController.signal,
-            () => {
-                cooling.resolve();
-                return 60000;
-            },
-        );
-        await queue.add(['one.png'], base);
-        await cooling.promise;
-        await queue.drain();
-        assert.equal(queue.result().assets.length, 1);
-    },
-    1000,
-);
+test('draining a finished resource queue skips the final cooldown', async () => {
+    const cooling = Promise.withResolvers<void>();
+    const queue = createAssetQueue(
+        async () => ({ status: 'downloaded', data: png }),
+        testController.signal,
+        () => {
+            cooling.resolve();
+            return 60000;
+        },
+    );
+    await queue.add(['one.png'], base);
+    await cooling.promise;
+    await queue.drain();
+    assert.equal(queue.result().assets.length, 1);
+}, 1000);
 
 test('resource reservations cap reads and preserve other images when the budget is reached', async () => {
     const limits: number[] = [];
@@ -529,36 +525,32 @@ test('HTTP throttling is reported without retrying resource requests', async () 
     }
 });
 
-test(
-    'released reservations fill unused slots before cooldown ends',
-    async () => {
-        const controller = new AbortController();
-        cleanup.push(() => controller.abort());
-        let started = 0;
-        let releaseFirst!: () => void;
-        const first = new Promise<void>((resolve) => {
-            releaseFirst = resolve;
-        });
-        const queue = createAssetQueue(
-            async () => {
-                started++;
-                if (started === 1) await first;
-                return { status: 'downloaded', data: png };
-            },
-            controller.signal,
-            () => 60000,
-            { budget: 40, maxResource: 16, concurrency: 2 },
-        );
-        await queue.add(['first.png', 'second.png'], base);
-        assert.equal(started, 1);
-        releaseFirst();
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        assert.equal(started, 2);
-        await queue.drain();
-        assert.equal(queue.result().assets.length, 2);
-    },
-    2000,
-);
+test('released reservations fill unused slots before cooldown ends', async () => {
+    const controller = new AbortController();
+    cleanup.push(() => controller.abort());
+    let started = 0;
+    let releaseFirst!: () => void;
+    const first = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+    });
+    const queue = createAssetQueue(
+        async () => {
+            started++;
+            if (started === 1) await first;
+            return { status: 'downloaded', data: png };
+        },
+        controller.signal,
+        () => 60000,
+        { budget: 40, maxResource: 16, concurrency: 2 },
+    );
+    await queue.add(['first.png', 'second.png'], base);
+    assert.equal(started, 1);
+    releaseFirst();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(started, 2);
+    await queue.drain();
+    assert.equal(queue.result().assets.length, 2);
+}, 2000);
 
 test('throttled recovery reports dependencies it can no longer restore', async () => {
     const image = new Uint8Array(21);

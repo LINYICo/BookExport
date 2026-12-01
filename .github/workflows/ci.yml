@@ -4,6 +4,8 @@ on:
     push:
         branches: [main]
     workflow_dispatch:
+    schedule:
+        - cron: '17 3 * * *'
 
 concurrency:
     group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -26,11 +28,12 @@ jobs:
             - uses: oven-sh/setup-bun@v2.2.0
               with:
                   bun-version: latest
-            - name: Install latest stable development dependencies
+            - name: Install latest development dependencies
               id: dependencies
               run: |
                   bun install --no-save
                   bun run check:deps
+                  bun run --bun tsrs --version
             - name: Verify toolchain
               run: |
                   sw_vers
