@@ -23,13 +23,13 @@ BookExport is a temporary Safari Manifest V3 extension for macOS 27 and Safari 2
 ## Toolchain and validation
 
 - Use Safari MCP for Safari development and acceptance. Use Computer Use only when Safari MCP is unavailable.
-- Use the latest stable macOS, Safari, WebKit, pnpm, EPUBCheck, and `jq`, plus Node.js Current. Install EPUBCheck and `jq` through Homebrew. Use `jq` for JSON inspection.
-- Keep each direct development dependency on the `latest` tag. Use `pnpm install --frozen-lockfile` for a reproducible install. Use `pnpm update` to refresh the lockfile, then validate and commit it with the dependency update.
+- Use the latest stable macOS, Safari, WebKit, Bun, EPUBCheck, and `jq`. Install EPUBCheck and `jq` through Homebrew. Use `jq` for JSON inspection.
+- Keep each direct dependency on the `latest` tag and commit `bun.lock`. Keep build, lint, format, type checking, and test tools in `devDependencies`. The extension has no third-party runtime dependencies. Use Bun APIs only in development scripts and tests. Preserve separate browser and tool TypeScript projects. Use `bun install --frozen-lockfile` for a reproducible install. Use `bun update` to refresh the lockfile, then validate and commit it with the dependency update.
 - Pin GitHub Actions to explicit stable release tags and let Dependabot track updates.
-- Run `pnpm check` and complete [Safari acceptance](tests/SAFARI.md) before publishing. CI checks the source, EPUB output, build, and release ZIP on macOS.
+- Run `bun run check` and complete [Safari acceptance](tests/SAFARI.md) before publishing. CI checks the source, EPUB output, build, and release ZIP on macOS. Run `bun run test:coverage` for the unit test coverage baseline. Keep the full tsrs project checks until the combined Oxlint check proves equivalent, including declaration files.
 
 ## Release preparation
 
 1. Confirm the authorized version and update `package.json` and `CHANGELOG.md`. The build writes the package version into `extension/manifest.json`.
-2. Run `pnpm release` to run the project checks and create `BookExport.zip`. Verify the archive and complete Safari acceptance.
+2. Run `bun run release` to run the project checks and create `BookExport.zip`. Verify the archive and complete Safari acceptance.
 3. Follow the [release communication requirements](WRITING.md#release-communication) to verify and synchronize the GitHub release and Linear project update.

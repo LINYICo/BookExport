@@ -64,5 +64,17 @@ if (process.argv.includes('--watch')) {
         if (event.code === 'END') console.log('BookExport rebuilt.');
     });
 } else {
-    for (const entry of config) await build(entry);
+    for (const entry of config) {
+        const result = await build(entry);
+        for (const chunk of result.output) {
+            if (chunk.type !== 'chunk') continue;
+            if (
+                chunk.imports.length ||
+                chunk.dynamicImports.length ||
+                Object.keys(chunk.modules).some((id) => /(?:^|[/\\])node_modules[/\\]|^(?:bun|node):/.test(id))
+            ) {
+                throw new Error('Extension bundle contains an external or development dependency.');
+            }
+        }
+    }
 }

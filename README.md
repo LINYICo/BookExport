@@ -19,11 +19,11 @@ The Safari build is available from the `main` branch. Published releases through
 1. Install the build tools with Homebrew, then build the extension from the [source repository](https://github.com/LINYICo/BookExport).
 
     ```sh
-    brew install node pnpm
+    brew install bun
     git clone https://github.com/LINYICo/BookExport.git
     cd BookExport
-    pnpm install --frozen-lockfile
-    pnpm build
+    bun install --frozen-lockfile
+    bun run build
     ```
 
 2. In Safari, open **Safari > Settings > Advanced** and enable **Show features for web developers**.
@@ -43,7 +43,7 @@ Safari removes temporary extensions after 24 hours or when you quit Safari. Repe
 | Category           | Technology              | Details                                                         |
 | ------------------ | ----------------------- | --------------------------------------------------------------- |
 | Browser            | Safari Web Extensions   | Manifest V3, a content script, and a background service worker  |
-| Language and build | TypeScript, Rolldown    | Strict TypeScript with ES2025 and Safari 27 targets             |
+| Language and build | TypeScript, Bun, Rolldown    | Strict TypeScript with ES2025 and Safari 27 targets             |
 | File format        | EPUB 3, Web Streams API | XHTML navigation and local ZIP assembly with native compression |
 
 ## Architecture
@@ -76,19 +76,21 @@ The service worker handles resource downloads for approved HTTPS hosts. It omits
 │   ├── safari/           Browser API types and port transport
 │   ├── ui/               Download panel
 │   └── weread/           WeRead client and signing protocol
-└── tests/                Node tests, Safari fixture, and acceptance guide
+└── tests/                Bun tests, Safari fixture, and acceptance guide
 ```
 
 ## Development
 
-Use Node.js Current and pnpm. Install EPUBCheck for the tests and `jq` for JSON inspection. Run the project checks from the repository root.
+Use the latest stable Bun release. Bun runs development scripts, manages packages, and runs unit tests. Rolldown, Oxlint, Oxfmt, and tsrs are development dependencies. The extension has no runtime package dependencies. Install EPUBCheck for the tests and `jq` for JSON inspection. Run the project checks from the repository root.
 
 ```sh
 brew install epubcheck jq
-pnpm check
+bun run check
 ```
 
-Run `pnpm dev` to rebuild on changes. Reload the temporary extension and reader tab to pick up the new build. Use Safari Web Inspector to inspect the content script and background service worker.
+Run `bun run test:coverage` to collect unit test coverage. Use `bun update` to refresh the lockfile and verify the changes before committing.
+
+Run `bun run dev` to rebuild on changes. Reload the temporary extension and reader tab to pick up the new build. Use Safari Web Inspector to inspect the content script and background service worker.
 
 Follow the [Safari acceptance guide](tests/SAFARI.md) before publishing. See [repository instructions](AGENTS.md) for toolchain and release details and the [changelog](CHANGELOG.md) for version history.
 

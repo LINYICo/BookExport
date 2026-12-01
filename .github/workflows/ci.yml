@@ -24,45 +24,36 @@ jobs:
                   HOMEBREW_CACHE: ${{ runner.temp }}/bookexport-homebrew
                   HOMEBREW_NO_AUTO_UPDATE: '1'
               run: brew install epubcheck jq
-            - name: Resolve latest stable Node.js
-              id: node
-              run: |
-                  version=$(curl --fail --silent --show-error --retry 3 https://nodejs.org/dist/index.json | jq -er '[.[] | .version | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | ltrimstr("v")] | max_by(split(".") | map(tonumber))')
-                  echo "version=$version" >> "$GITHUB_OUTPUT"
-            - uses: actions/setup-node@v7.1.0
+            - uses: oven-sh/setup-bun@v2.2.0
               with:
-                  node-version: ${{ steps.node.outputs.version }}
-            - uses: pnpm/action-setup@v6.1.1
-              with:
-                  version: latest
+                  bun-version: latest
             - name: Install locked development dependencies
               id: dependencies
               run: |
-                  pnpm install --frozen-lockfile
-                  pnpm list --depth 0
+                  bun install --frozen-lockfile
+                  bun pm ls
             - name: Verify toolchain
               run: |
                   sw_vers
-                  node --version
-                  pnpm --version
+                  bun --version
                   epubcheck --version
                   jq --version
             - name: Check formatting
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-              run: pnpm format:check
+              run: bun run format:check
             - name: Lint
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-              run: pnpm lint
+              run: bun run lint
             - name: Typecheck
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-              run: pnpm typecheck
+              run: bun run typecheck
             - name: Test protocol, resources, and EPUB
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-              run: pnpm test
+              run: bun run test:coverage
             - name: Build Safari extension
               id: build
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-              run: pnpm build
+              run: bun run build
             - name: Verify release ZIP
               if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-              run: node scripts/release.ts
+              run: bun scripts/release.ts

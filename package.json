@@ -15,7 +15,8 @@
         "test:coverage": "bun test --timeout 65000 --coverage tests/unit",
         "test:safari": "bun tests/safari.test.ts",
         "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build",
-        "release": "bun run check && bun scripts/release.ts"
+        "release": "bun run check && bun scripts/release.ts",
+        "test:webview": "bun tests/safari.test.ts --webview"
     },
     "devDependencies": {
         "@types/bun": "latest",

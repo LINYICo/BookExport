@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { afterEach, mock, spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -29,6 +29,14 @@ import { makeChapterXhtml } from '../../src/epub/document.ts';
 import { buildEpub, completeChapterStyles, sanitizeFilename } from '../../src/epub/builder.ts';
 import { createEbookExport } from '../../src/export.ts';
 import { buildZip } from '../../src/epub/zip.ts';
+
+afterEach(() => mock.restore());
+
+function mockFetch(handler: (url: string, init: RequestInit) => Promise<Response>) {
+    spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
+        handler(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, init ?? {}),
+    );
+}
 
 // Reference vectors
 // Generated with finlater/weread.koplugin on 2026-08-30 using the local script
@@ -683,8 +691,7 @@ test('sanitizeFilename removes invalid filename characters', () => {
 
 test(
     'cancelling during shard backoff finishes without renewing the session',
-    { timeout: 1500 },
-    async (t) => {
+    async () => {
         const readerHtml =
             '<script>window.__INITIAL_STATE__ = ' +
             '{"reader":{"bookInfo":{"bookId":"42","title":"Test Book"},"psvts":"ps-token"}};(function(){});</script>';
@@ -699,7 +706,7 @@ test(
         const calls: string[] = [];
         const firstShard = Promise.withResolvers<void>();
         const finished = Promise.withResolvers<void>();
-        t.mock.method(globalThis, 'fetch', async (url: string) => {
+        mockFetch(async (url: string) => {
             calls.push(url);
             if (url.endsWith('/e_0')) {
                 firstShard.resolve();
@@ -729,13 +736,13 @@ test(
         assert.equal(calls.length, 3);
         assert.ok(calls.at(-1)?.endsWith('/e_0'));
     },
+    1500,
 );
 
 for (const step of ['reader request', 'chapter response body']) {
     test(
         'timeouts abort the ' + step + ' and leave the download available',
-        { timeout: 1500 },
-        async (t) => {
+        async () => {
             const readerURL = 'https://weread.qq.com/web/reader/42';
             const readerHtml =
                 '<script>window.__INITIAL_STATE__ = ' +
@@ -759,10 +766,8 @@ for (const step of ['reader request', 'chapter response body']) {
                     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
                 });
             }
-            t.mock.method(
-                globalThis,
-                'fetch',
-                async (url: string, { signal }: { signal: AbortSignal }) => {
+            mockFetch(async (url, { signal }) => {
+                    assert.ok(signal);
                     if (url === readerURL) {
                         if (step === 'reader request') return waitForAbort(signal);
                         return new Response(readerHtml);
@@ -797,6 +802,7 @@ for (const step of ['reader request', 'chapter response body']) {
             assert.equal(result.total, step === 'reader request' ? 0 : 1);
             assert.match(result.message, /did not respond in time.*Retry download/);
         },
+        1500,
     );
 }
 
@@ -844,13 +850,10 @@ test('ZIP cancels while compressing a large entry', async () => {
     await assert.rejects(archive, { name: 'AbortError' });
 });
 
-test('access errors distinguish signing in from book permission without exposing response details', async (t) => {
+test('access errors distinguish signing in from book permission without exposing response details', async () => {
     const exporter = createWeReadClient(new AbortController().signal, 1000, [], () => 0);
     let status = 401;
-    t.mock.method(
-        globalThis,
-        'fetch',
-        async () => new Response('private response text', { status }),
+    mockFetch(async () => new Response('private response text', { status }),
     );
     await assert.rejects(
         exporter.reader('https://weread.qq.com/web/reader/sample'),
@@ -869,13 +872,13 @@ test('access errors distinguish signing in from book permission without exposing
     );
 });
 
-test('stylesheet requests distinguish empty styles, retrieval failures, bad checksums and cancellation', async (t) => {
+test('stylesheet requests distinguish empty styles, retrieval failures, bad checksums and cancellation', async () => {
     const controller = new AbortController();
     const client = createWeReadClient(controller.signal, 1000, [], () => 0);
     const book = { bookId: '42', title: 'Test', author: '', psvts: '1' };
     const chapter = { chapterUid: 1 };
     let response = new Response('');
-    t.mock.method(globalThis, 'fetch', async () => response);
+    mockFetch(async () => response);
     assert.deepEqual(await client.css(book, chapter), { status: 'ok', css: '' });
     response = new Response('private response', { status: 500 });
     assert.deepEqual(await client.css(book, chapter), { status: 'request' });
@@ -887,16 +890,12 @@ test('stylesheet requests distinguish empty styles, retrieval failures, bad chec
     await assert.rejects(client.css(book, chapter), { name: 'AbortError' });
 });
 
-test('explicit server throttling stops requests and preserves Retry-After', async (t) => {
-    const originalFetch = globalThis.fetch;
-    t.after(() => {
-        globalThis.fetch = originalFetch;
-    });
+test('explicit server throttling stops requests and preserves Retry-After', async () => {
     let calls = 0;
-    globalThis.fetch = async () => {
+    mockFetch(async () => {
         calls++;
         return new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
-    };
+    });
     const client = createWeReadClient(new AbortController().signal, 1000, [1, 1], () => 0);
     const book = { bookId: '1', title: 'Fixture', author: '', psvts: 'fixture' };
     const chapter = { chapterUid: 1 };
@@ -906,9 +905,9 @@ test('explicit server throttling stops requests and preserves Retry-After', asyn
     assert.equal(calls, 2);
 });
 
-test('a throttled renewal does not resend the chapter request', async (t) => {
+test('a throttled renewal does not resend the chapter request', async () => {
     const calls: string[] = [];
-    t.mock.method(globalThis, 'fetch', async (url: string) => {
+    mockFetch(async (url: string) => {
         calls.push(url);
         return url.includes('renewal')
             ? new Response(null, { status: 429, headers: { 'Retry-After': '60' } })

@@ -43,27 +43,40 @@ server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const address = server.address();
 assert.ok(address && typeof address === 'object');
-let session = '';
-try {
-    const result = await command<{ sessionId: string }>('/session', 'POST', {
-        capabilities: { alwaysMatch: { browserName: 'safari' } },
-    });
-    session = '/session/' + result.sessionId;
-    await command(session + '/url', 'POST', { url: 'http://127.0.0.1:' + address.port });
-    await command(session + '/timeouts', 'POST', { script: 30000 });
-    const output = await command<{ data?: string; error?: string }>(
-        session + '/execute/async',
-        'POST',
-        {
-            script: "const done = arguments[arguments.length - 1]; import('/fixture.js').then(m => m.buildFixture()).then(data => done({data}), error => done({error: String(error)}));",
-            args: [],
-        },
-    );
-    assert.ok(output.data, output.error);
+async function validateOutput(output: unknown) {
+    assert.ok(output && typeof output === 'object' && 'data' in output && typeof output.data === 'string');
     const epub = join(workspace.path, 'fixture.epub');
     await writeFile(epub, Uint8Array.fromBase64(output.data));
     execFileSync('epubcheck', ['--failonwarnings', epub], { stdio: 'inherit' });
-    console.log('Safari WebKit download panel and EPUB fixtures passed.');
+}
+
+let session = '';
+try {
+    if (process.argv.includes('--webview')) {
+        await using view = new Bun.WebView({ backend: 'webkit' });
+        await view.navigate('http://127.0.0.1:' + address.port);
+        const data = await view.evaluate("import('/fixture.js').then(m => m.buildFixture())");
+        await validateOutput({ data });
+        console.log('Bun WebView download panel and EPUB fixtures passed.');
+    } else {
+        const result = await command<{ sessionId: string }>('/session', 'POST', {
+            capabilities: { alwaysMatch: { browserName: 'safari' } },
+        });
+        session = '/session/' + result.sessionId;
+        await command(session + '/url', 'POST', { url: 'http://127.0.0.1:' + address.port });
+        await command(session + '/timeouts', 'POST', { script: 30000 });
+        const output = await command<{ data?: string; error?: string }>(
+            session + '/execute/async',
+            'POST',
+            {
+                script: "const done = arguments[arguments.length - 1]; import('/fixture.js').then(m => m.buildFixture()).then(data => done({data}), error => done({error: String(error)}));",
+                args: [],
+            },
+        );
+        assert.ok(output.data, output.error);
+        await validateOutput(output);
+        console.log('Safari WebKit download panel and EPUB fixtures passed.');
+    }
 } finally {
     try {
         if (session) await command(session, 'DELETE');
