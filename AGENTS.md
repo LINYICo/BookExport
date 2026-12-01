@@ -6,7 +6,7 @@ BookExport is a temporary Safari Manifest V3 extension for macOS 27 and Safari 2
 
 - `src/background.ts` owns the toolbar action and authorized resource requests.
 - `src/content.ts` owns the reader and panel lifecycle. `src/export.ts` owns each export task.
-- `src/safari/` defines browser APIs and handles bounded JSON port transfers.
+- `src/safari/` defines browser APIs and handles bounded JSON port and request/reply transfers.
 - `src/assets.ts`, `src/resource.ts`, and `src/io.ts` handle resource budgets, URL policy, and cancellable I/O.
 - `src/weread/` owns the WeRead client and protocol. Preserve signed requests and the reference vectors. Consult [WeRead Plus](https://github.com/EwenYoung/weread-plus) when changing the export flow.
 - `src/epub/` owns XHTML, CSS, chapter preparation, metadata, and the native `CompressionStream` ZIP writer. Generate EPUB 3 with XHTML navigation, preserve EPUB Open Container Format rules, and validate output with EPUBCheck.

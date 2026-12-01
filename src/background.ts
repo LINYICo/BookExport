@@ -1,27 +1,40 @@
 import { resourcePort, serveResource } from './safari/messaging.ts';
+import { authorizedFetch, isReaderSender, readerOrigin } from './safari/authorization.ts';
+import { createResourceMessages, resourceMessage } from './safari/messages.ts';
+import { resourceOrigins } from './resource.ts';
 
-const readerOrigin = 'https://weread.qq.com';
+const fetchAsset = authorizedFetch((permissions) => browser.permissions.contains(permissions));
+const handleResourceMessage = createResourceMessages(fetchAsset);
 
 browser.action.onClicked.addListener((tab) => {
     if (tab.id == null || !tab.url?.startsWith(readerOrigin + '/')) return;
-    void browser.tabs
-        .sendMessage(tab.id, { type: 'TOGGLE_DOWNLOAD_PANEL' }, { frameId: 0 })
-        .catch((error: unknown) =>
-            console.debug('[BookExport] Could not open the download panel', error),
-        );
+    const tabId = tab.id;
+    const openPanel = () =>
+        browser.tabs.sendMessage(tabId, { type: 'TOGGLE_DOWNLOAD_PANEL' }, { frameId: 0 });
+    const permission = tab.url.startsWith(readerOrigin + '/web/reader/')
+        ? browser.permissions.request({ origins: resourceOrigins }).catch(() => false)
+        : Promise.resolve(false);
+    void permission.then(openPanel).catch((error: unknown) =>
+        console.debug('[BookExport] Could not open the download panel', error),
+    );
 });
 
 browser.runtime.onConnect.addListener((port) => {
-    const sender = port.sender;
-    const origin = URL.parse(sender?.url ?? sender?.origin ?? '')?.origin;
-    if (
-        port.name !== resourcePort ||
-        origin !== readerOrigin ||
-        sender?.id !== browser.runtime.id ||
-        sender.frameId !== 0
-    ) {
+    if (port.name !== resourcePort || !isReaderSender(port.sender, browser.runtime.id)) {
         port.disconnect();
         return;
     }
-    serveResource(port);
+    serveResource(port, fetchAsset);
+});
+
+browser.runtime.onMessage.addListener((message, sender, respond) => {
+    if (!message || typeof message !== 'object' || !('type' in message) ||
+        message.type !== resourceMessage) return;
+    if (!isReaderSender(sender, browser.runtime.id) || sender.tab?.id == null) {
+        respond({ status: 'policy' });
+        return;
+    }
+    const owner = sender.tab.id + ':' + sender.url;
+    void handleResourceMessage(message, owner).then(respond, () => respond({ status: 'unavailable' }));
+    return true;
 });

@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { test } from 'bun:test';
+import { imageSource } from '../../src/resource.ts';
+import { authorizedFetch, isReaderSender } from '../../src/safari/authorization.ts';
+import { createResourceMessages, fetchResourceByMessage } from '../../src/safari/messages.ts';
+import { chunkSize } from '../../src/safari/transfer.ts';
+
+const url = 'https://res.weread.qq.com/wrepub/image?token=fixture';
+
+test('original CDN src takes precedence over a conflicting deferred source', () => {
+    const base = 'https://bookexport.invalid/Text/chapter.xhtml';
+    assert.equal(imageSource(url, 'https://res.weread.qq.com/other', base), url);
+    assert.equal(
+        imageSource('../image.png', '//res.weread.qq.com/image?q=2', base),
+        'https://res.weread.qq.com/image?q=2',
+    );
+    assert.equal(imageSource('../image.png', 'https://example.com/other', base), '../image.png');
+});
+
+test('resource authorization requires the reader and matching extension identity', () => {
+    const sender = { id: 'extension', url: 'https://weread.qq.com/web/reader/42', frameId: 0 };
+    assert.equal(isReaderSender(sender, 'extension'), true);
+    assert.equal(isReaderSender({ ...sender, frameId: 1 }, 'extension'), false);
+    assert.equal(isReaderSender({ ...sender, id: 'other' }, 'extension'), false);
+    assert.equal(isReaderSender({ ...sender, url: 'https://weread.qq.com/' }, 'extension'), false);
+});
+
+test('missing resource permission prevents fetch and identifies the exact origin', async () => {
+    let calls = 0;
+    const fetchAsset = authorizedFetch(async ({ origins }) => {
+        assert.deepEqual(origins, ['https://res.weread.qq.com/*']);
+        return false;
+    }, async () => {
+        calls++;
+        return { status: 'unavailable' };
+    });
+    assert.deepEqual(await fetchAsset(url, 100, new AbortController().signal), { status: 'permission' });
+    assert.equal(calls, 0);
+});
+
+test('request reply fallback transfers the same bytes in bounded chunks', async () => {
+    const data = Uint8Array.from({ length: chunkSize + 7 }, (_, i) => i % 251);
+    const handle = createResourceMessages(async () => ({ status: 'downloaded', data }));
+    let chunks = 0;
+    const result = await fetchResourceByMessage(async (message) => {
+        const reply = await handle(message, 'tab');
+        if (reply && typeof reply === 'object' && 'chunk' in reply) {
+            assert.ok(typeof reply.chunk === 'string');
+            assert.ok(reply.chunk.length <= Math.ceil(chunkSize / 3) * 4);
+            chunks++;
+        }
+        return reply;
+    }, url, data.length, new AbortController().signal);
+    assert.deepEqual(result, { status: 'downloaded', data });
+    assert.equal(chunks, 2);
+});
+
+test('request reply fallback preserves resource failures and does not retry', async () => {
+    let calls = 0;
+    const handle = createResourceMessages(async () => {
+        calls++;
+        return { status: 'rate-limited' };
+    });
+    const result = await fetchResourceByMessage(
+        (message) => handle(message, 'tab'), url, 100, new AbortController().signal,
+    );
+    assert.deepEqual(result, { status: 'rate-limited' });
+    assert.equal(calls, 1);
+});
+
+test('cancellation aborts a request reply background transfer', async () => {
+    const controller = new AbortController();
+    const started = Promise.withResolvers<AbortSignal>();
+    const handle = createResourceMessages(async (_url, _limit, signal) => {
+        started.resolve(signal);
+        return new Promise((resolve) => signal.addEventListener('abort', () =>
+            resolve({ status: 'cancelled' }), { once: true }));
+    });
+    const result = fetchResourceByMessage(
+        (message) => handle(message, 'tab'), url, 100, controller.signal,
+    );
+    const backgroundSignal = await started.promise;
+    controller.abort();
+    await assert.rejects(result, { name: 'AbortError' });
+    assert.equal(backgroundSignal.aborted, true);
+});

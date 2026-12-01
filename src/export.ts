@@ -291,7 +291,8 @@ export function createEbookExport({
                 );
                 if (index % 16 === 15) await yieldTask(signal);
             }
-            const { assets, unavailable, omitted, rateLimited } = queue.result(usedPaths);
+            const { assets, unavailable, omitted, rateLimited, permissionDenied, redirected } =
+                queue.result(usedPaths);
             queue.discardUnused(usedPaths);
             const chapterLanguages = new Set(
                 chapters.map(({ language }) => language).filter(Boolean),
@@ -334,6 +335,8 @@ export function createEbookExport({
                 stylesheetMissing ? 'The book stylesheet could not be loaded.' : '',
                 unavailable ? unavailable + ' resources unavailable.' : '',
                 omitted ? 'Some unsupported resource references were removed.' : '',
+                permissionDenied ? 'Grant BookExport access to the resource websites in Safari Settings, then retry.' : '',
+                redirected ? 'Some resource redirects were blocked.' : '',
                 rateLimited ? 'Resource downloads stopped after a server rate limit.' : '',
             ]
                 .filter(Boolean)

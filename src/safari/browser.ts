@@ -9,6 +9,7 @@ export interface MessageSender {
     url?: string;
     origin?: string;
     frameId?: number;
+    tab?: { id?: number };
 }
 
 interface Tab {
@@ -30,11 +31,24 @@ declare global {
         action: {
             onClicked: ExtensionEvent<[Tab]>;
         };
+        permissions: {
+            contains(permissions: { origins: string[] }): Promise<boolean>;
+            request(permissions: { origins: string[] }): Promise<boolean>;
+        };
         runtime: {
             id: string;
             connect(options: { name: string }): Port;
             onConnect: ExtensionEvent<[Port]>;
-            onMessage: ExtensionEvent<[unknown, MessageSender]>;
+            sendMessage(message: unknown): Promise<unknown>;
+            onMessage: {
+                addListener(
+                    listener: (
+                        message: unknown,
+                        sender: MessageSender,
+                        respond: (response: unknown) => void,
+                    ) => boolean | void,
+                ): void;
+            };
         };
         tabs: {
             sendMessage(

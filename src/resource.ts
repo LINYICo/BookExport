@@ -2,6 +2,7 @@ import { ByteLimitError, readBounded } from './io.ts';
 
 export const resourceLimit = 16 * 1024 * 1024;
 const approvedHosts = ['weread.qq.com', 'tencent-cloud.com', 'myqcloud.com'];
+export const resourceOrigins = approvedHosts.map((host) => 'https://*.' + host + '/*');
 
 export type ResourceKind = 'image' | 'font';
 export type ResourceReference = { value: string; kind?: ResourceKind | undefined };
@@ -12,6 +13,8 @@ export type ResourceFailure =
     | 'limit'
     | 'unsupported'
     | 'policy'
+    | 'permission'
+    | 'redirect'
     | 'cancelled'
     | 'rate-limited';
 export type ResourceResponse =
@@ -71,6 +74,14 @@ export function resourceURL(value: string, base?: string) {
     return url.href;
 }
 
+export function imageSource(src: string, deferred: string, base: string) {
+    const absolute = (value: string) =>
+        /^(?:https:\/\/|\/\/)/i.test(value.trim())
+            ? resourceURL(value.trim(), base)
+            : undefined;
+    return absolute(src) ?? absolute(deferred) ?? src;
+}
+
 export function validResourceLimit(limit: unknown): limit is number {
     return (
         typeof limit === 'number' &&
@@ -93,6 +104,8 @@ export function isResourceFailure(status: unknown): status is ResourceFailure {
         'limit',
         'unsupported',
         'policy',
+        'permission',
+        'redirect',
         'cancelled',
         'rate-limited',
     ].includes(status as ResourceFailure);
@@ -123,7 +136,7 @@ export async function downloadResource(
             (response.status >= 300 && response.status < 400)
         ) {
             void response.body?.cancel().catch(() => {});
-            return { status: 'policy' };
+            return { status: 'redirect' };
         }
         if (response.status === 429 || response.status === 503) {
             void response.body?.cancel().catch(() => {});

@@ -1,4 +1,7 @@
 import type { Port } from './browser.ts';
+import { fetchResourceByMessage } from './messages.ts';
+import { chunkSize } from './transfer.ts';
+export { chunkSize } from './transfer.ts';
 import {
     downloadResource,
     isResourceFailure,
@@ -9,7 +12,6 @@ import {
 } from '../resource.ts';
 
 export const resourcePort = 'book-resource';
-export const chunkSize = 256 * 1024;
 // Reserve space for the encoded chunk and transient IPC copies.
 export const transferOverhead = chunkSize * 8;
 const transferTimeout = 30000;
@@ -97,11 +99,13 @@ export function receiveResource(
     url: string,
     limit: number,
     signal: AbortSignal,
+    onTransportFailure?: () => void,
 ): Promise<ResourceResponse> {
     return new Promise((resolve, reject) => {
         let bytes: Uint8Array<ArrayBuffer> | undefined;
         let offset = 0;
         let settled = false;
+        let received = false;
         const timeout = setTimeout(() => finish({ status: 'timeout' }), transferTimeout);
 
         function cleanup() {
@@ -125,6 +129,7 @@ export function receiveResource(
         }
 
         function unavailable() {
+            if (!received && !settled) onTransportFailure?.();
             finish({ status: 'unavailable' });
         }
 
@@ -138,6 +143,7 @@ export function receiveResource(
 
         function receive(message: unknown) {
             if (settled) return;
+            received = true;
             if (!message || typeof message !== 'object') return unavailable();
             if (!bytes) {
                 if ('status' in message && isResourceFailure(message.status))
@@ -187,7 +193,21 @@ export function receiveResource(
     });
 }
 
-export const fetchResource: FetchAsset = (url, limit, signal) => {
+export const fetchResource: FetchAsset = async (url, limit, signal) => {
     signal.throwIfAborted();
-    return receiveResource(browser.runtime.connect({ name: resourcePort }), url, limit, signal);
+    let disconnected = false;
+    let port: Port | undefined;
+    try {
+        port = browser.runtime.connect({ name: resourcePort });
+    } catch {
+        disconnected = true;
+    }
+    if (port) {
+        const result = await receiveResource(port, url, limit, signal, () => {
+            disconnected = true;
+        });
+        if (!disconnected) return result;
+    }
+    signal.throwIfAborted();
+    return fetchResourceByMessage((message) => browser.runtime.sendMessage(message), url, limit, signal);
 };
