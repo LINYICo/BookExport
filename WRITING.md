@@ -1,86 +1,53 @@
 # Writing guidelines
 
-Apply these guidelines to all personal software projects. Follow explicit user instructions and project-specific requirements.
+Apply these guidelines to personal software projects. Follow explicit user instructions and project requirements.
 
 ## Language and accuracy
 
-- Write concise, natural American English in an active, professional voice. Lead with relevant information and use short paragraphs, descriptive headings, and precise action verbs.
-- Use official product names, established technical terms, exact identifiers, and actual UI labels. Keep terminology consistent across documents.
-- Verify factual claims against the implementation, configuration, test results, and authoritative upstream documentation. Accurately describe behavior, scope, requirements, permissions, limitations, and component responsibilities.
-- Support quantitative performance and resource claims with verified measurements. Distinguish implemented, planned, simulated, and verified behavior. Report uncertainty and incomplete validation accurately.
-- Use present tense for current behavior and imperative verbs for change entries. Avoid filler, marketing language, unsupported claims, and repetition.
-- Exclude credentials, private information, and sensitive internal details from public documentation.
-- Update affected documentation alongside implementation changes. Avoid unrelated rewrites and keep each detail in its primary document.
+- Write concise American English in an active, professional voice. Use precise technical terms, exact identifiers, and actual UI labels.
+- Verify claims against code, configuration, tests, and authoritative upstream documentation. Distinguish implemented, planned, simulated, and verified behavior. Support performance claims with measurements.
+- Use present tense for current behavior and imperative verbs for changes. Avoid filler, marketing language, repetition, and sensitive information.
+- Update affected documentation with implementation changes. Keep each detail in one primary document and link to it elsewhere.
 
-## Markdown and file naming
+## Markdown
 
-- Use [GitHub Flavored Markdown](https://github.github.com/gfm/), uppercase root-level Markdown filenames, a single level-one heading, sentence case, and a logical heading hierarchy. Respect required external naming conventions.
-- Use paragraphs for explanations, unordered lists for related items, and ordered lists for sequential instructions.
-- Use inline code for technical identifiers, commands, filenames, and paths. Specify language identifiers for fenced code blocks.
-- Separate paragraphs and sections with a single blank line. End files with a newline. Use periods for complete sentences and omit them from headings and short fragments.
-- Use descriptive links and relative paths within repositories. Place necessary links within the relevant content.
-- Use a concise table for the README Tech stack section. Prefer prose and lists elsewhere. Avoid decorative elements, unnecessary badges, empty sections, and link footers in all documents and release notes.
-- Track `WRITING.md` and `CHANGELOG.md` in Git. Commit affected documentation alongside implementation changes and keep GitHub and Linear documentation synchronized.
+- Use [GitHub Flavored Markdown](https://github.github.com/gfm/), uppercase root-level filenames, one level-one heading, sentence case, and a logical heading hierarchy. Respect required external naming conventions.
+- Use paragraphs for explanations, bullets for related items, and numbered lists for procedures. Separate sections with a single blank line and end files with a newline.
+- Format identifiers, paths, and commands as inline code and specify languages for code blocks. Use descriptive links and relative repository paths.
+- Use periods for complete sentences. Avoid decorative elements, unnecessary badges, empty sections, and link footers.
 
 ## README
 
-Maintain a concise `README.md` that introduces the project and its primary functionality. Choose sections according to project scope: Features, Tech stack, Architecture, Project structure, Requirements, Installation, Usage, Configuration, and Development.
+Introduce the project and its primary functionality. Include only relevant sections for features, requirements, installation, usage, technology, architecture, structure, configuration, and development.
 
-- **Tech stack:** Use a three-column table with Category, Technology, and Details. List only core technologies actually used. Omit incidental dependencies, auxiliary tools, and rolling version labels.
-- **Architecture:** When useful, include one top-to-bottom Mermaid diagram focused on actual components, runtime boundaries, and data flow. Use the same Mermaid source in GitHub and Linear with native platform rendering. Avoid unnecessary nodes, custom colors, and decorative styling.
-- **Project structure:** Use a fenced `text` block with tree characters and brief, aligned descriptions of key files and directories. Omit unnecessary generated artifacts.
-- **Installation and usage:** Provide executable commands in the project's required order, accurate prerequisites, and practical examples. Identify features that require optional dependencies, permissions, or credentials.
-- **Visual presentation:** Include screenshots and demonstrations only when they improve understanding. Ensure they reflect the current implementation.
-- **License:** End with a level-two License heading containing only the verified license name linked to the actual license file, for example `[MIT](LICENSE)`. Preserve legally required notices and attribution in their appropriate locations.
-
-Link to dedicated documentation when additional detail is necessary.
+- **Tech stack:** Use a three-column table with Category, Technology, and Details. List core technologies without rolling version labels or incidental dependencies.
+- **Architecture:** When useful, use one top-to-bottom Mermaid diagram showing actual components, boundaries, and data flow. Use the same source in GitHub and Linear; omit custom styling and unnecessary nodes.
+- **Project structure:** Use a fenced `text` tree with aligned descriptions of key files and directories. Omit generated artifacts.
+- **Installation and usage:** Provide accurate prerequisites, permissions, credentials, and executable commands in order. Include examples or current screenshots only when useful.
+- **License:** End with a level-two License heading containing only the verified license name linked to its file, such as [MIT](LICENSE). Preserve required legal notices and attribution.
 
 ## Changelog
 
-Maintain one `CHANGELOG.md` as the authoritative record of notable changes. Adapt the structure of [Keep a Changelog](https://keepachangelog.com/) to the following guidelines. Do not maintain a separate `RELEASES.md`.
+Track `WRITING.md` and `CHANGELOG.md` in Git. Use the changelog as the single record of notable changes, following [Keep a Changelog](https://keepachangelog.com/). Do not create a separate `RELEASES.md`.
 
-Keep an Unreleased section at the top and released versions in reverse chronological order. Use the version heading format `## 1.2.0 - YYYY-MM-DD`.
+Keep Unreleased first, then released versions in reverse chronological order with headings such as `## 1.2.0 - YYYY-MM-DD`. Use applicable level-three categories in this order: Features, Improvements, Optimizations, Fixes, Security, Deprecated, Removed.
 
-Use only applicable level-three categories in this order:
+Assign each meaningful change to one category. Describe practical impact in concise bullets, group related changes, highlight breaking changes, and include migration instructions, security risks, or issue references when useful. Exclude raw commit logs and insignificant maintenance.
 
-- **Features:** New functionality.
-- **Improvements:** Enhancements to existing functionality and user experience.
-- **Optimizations:** Performance, resource usage, and efficiency improvements.
-- **Fixes:** Corrections to defects and unintended behavior.
-- **Security:** Security improvements and vulnerability fixes.
-- **Deprecated:** Functionality scheduled for removal.
-- **Removed:** Removed functionality, interfaces, or compatibility support.
-
-Assign each change to one category. Highlight significant breaking changes, migration requirements, and security risks prominently.
-
-Record completed, meaningful changes as concise bullets describing their practical impact. Use precise action verbs and describe changes directly. Group related changes and include relevant technical details, migration instructions, and issue or pull request references when useful. Exclude raw commit logs and insignificant maintenance.
-
-Record notable changes under Unreleased during development. At release, move the applicable entries into the new version section using the actual release date. Retain Unreleased for future development.
+At release, move completed entries from Unreleased to the new version with the actual release date. Retain Unreleased and preserve published history.
 
 ## Release communication
 
-Use the corresponding Changelog entry as the single source for GitHub Releases and Linear project updates.
+Use the corresponding changelog entry for GitHub Releases and Linear project updates. Keep category headings, wording, and order identical.
 
-- Use only the Git version tag as the title, for example `v1.0.0`. Omit project names, dates, subtitles, and additional text.
-- Publish identical category headings, wording, and entry order on both platforms.
-- Exclude internal-only details, duplicate version metadata, and link footers, including Full Changelog links.
-- Use the project’s release archive name across tags. Verify the published tag, target commit, release notes, prerelease status, asset name, and digest.
-- Set Linear project health according to its actual condition. Publish unrelated progress updates separately when necessary.
+- Use only the version tag as the title, such as `v1.0.0`. Omit duplicate version metadata, internal details, and link footers, including Full Changelog links.
+- Use the established release archive name. Verify the tag, target commit, notes, prerelease status, asset name, and digest.
+- Set Linear project health to reflect its actual condition. Publish unrelated progress updates separately and synchronize affected documentation.
 
 ## Versioning and release integrity
 
-Follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) where applicable:
+Follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) where applicable: MAJOR for incompatible changes, MINOR for backward-compatible functionality or deprecations, and PATCH for backward-compatible fixes. Respect initial-development and platform version constraints.
 
-- **MAJOR:** Incompatible changes to the public interface or compatibility contract.
-- **MINOR:** Backward-compatible functionality and deprecations.
-- **PATCH:** Backward-compatible fixes.
+Obtain authorization before committing, pushing, tagging, or publishing. Increment versions only for authorized releases. Synchronize metadata, changelog, tags, and assets; use `vX.Y.Z` for tags and `X.Y.Z` for project versions. Mark prereleases appropriately.
 
-Follow the project's established policy for initial development and platform-specific version constraints. Increment versions only when preparing an authorized release.
-
-Synchronize version metadata, tags, Changelog entries, and release assets. Use `vX.Y.Z` for Git tags and `X.Y.Z` for project versions. Mark prereleases appropriately.
-
-Before publishing, review changes against the previous release, verify documentation and links, run required checks, and validate release artifacts.
-
-Obtain required authorization before committing, pushing, tagging, or publishing. Preserve Git history and published releases. Never reuse a published version or tag. Document material historical corrections transparently.
-
-Report failed or skipped checks, incomplete validation, and unresolved issues accurately. Confirm successful validation and publication before reporting completion.
+Before publishing, review changes against the previous release, verify links, run required checks, and validate the artifacts. Preserve Git history and published releases; never reuse a published version or tag. Document material historical corrections transparently. Report failed, skipped, or incomplete validation and confirm publication before claiming completion.

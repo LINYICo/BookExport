@@ -1,38 +1,38 @@
 # Changelog
 
-Dates use Asia/Shanghai. The 0.3.0 release published shortly after midnight on November 28 in that time zone. Version 0.1.0 is a Git tag without a corresponding GitHub Release, so its date comes from the tag.
+Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Release.
 
 ## Unreleased
 
-**Compatibility change.** Build and load BookExport as a temporary extension on macOS 27 or later with Safari 27 or later. See [installation](README.md#installation).
+**Compatibility change.** BookExport requires macOS 27 or later and Safari 27 or later. See [installation](README.md#installation).
 
 ### Improvements
 
-- Migrate development and unit tests to Bun and use Rolldown, Oxfmt, Oxlint type-aware linting, and tsrs.
-- Use a native Safari download panel with accessible progress and cancellation, retry, and completion states.
-- Generate EPUB 3 with XHTML navigation and neutral styling when chapter styles cannot be inferred safely.
-- Report resource permission failures, blocked redirects, and WeRead rate limits with retry guidance.
+- Migrate the development toolchain to Bun, Rolldown, Oxfmt, Oxlint, and tsrs.
+- Use a native Safari panel with accessible progress, cancellation, retry, and completion states.
+- Generate EPUB 3 navigation and use neutral styling when chapter styles cannot be inferred safely.
+- Report denied resource permissions, blocked redirects, and rate limits.
 
 ### Optimizations
 
-- Overlap stylesheet retrieval with resource discovery and reuse available download slots while preserving request pacing.
-- Reuse the working resource transport after a failed port and cache repeated styles within a bounded budget.
-- Release resource indexes before EPUB assembly and avoid storing compressed ZIP entries that exceed their original size.
+- Overlap stylesheet retrieval with resource discovery and reuse available download slots.
+- Reuse working resource transports, cache repeated styles within a budget, and release resource indexes before packaging.
+- Store ZIP entries without compression when deflate would make them larger.
 
 ### Fixes
 
 - Preserve original CDN image URLs and use approved deferred URLs for relative placeholders.
-- Provide a bounded request/reply transport when a resource port fails before its response.
-- Preserve chapter links, resources, and document bases, including when catalog entries provide EPUB filenames instead of URLs.
-- Count completed chapters accurately, retain resource failure details, and cancel stalled transfers when the reader navigates away or closes.
+- Fall back to bounded request/reply transfers when a resource port fails before responding.
+- Preserve chapter links, resource bases, and catalog references to EPUB filenames.
+- Count completed chapters accurately, retain resource failure details, and cancel stalled transfers or exports when the reader closes or navigates away.
 
 ### Security
 
-- Check website permissions and reader sender identity, validate resource and transfer limits, and keep development dependencies out of extension bundles.
+- Verify website permissions, reader identity, resource sizes, and transfer boundaries. Exclude development dependencies from extension bundles.
 
 ### Removed
 
-- Remove Chromium support from the current build and drop legacy NCX navigation from exported EPUBs.
+- Remove Chromium support from the current build and legacy NCX navigation from exported EPUBs.
 
 ## 0.4.8 - 2026-11-29
 

@@ -1,20 +1,20 @@
 # BookExport
 
-BookExport is a temporary Safari Web Extension that exports EPUB-format books from [WeRead](https://weread.qq.com/). It retrieves chapters through your signed-in reader session and assembles EPUB 3 files locally without third-party runtime dependencies.
+BookExport is a temporary Safari Web Extension that exports EPUB-format books from [WeRead](https://weread.qq.com/). It uses your signed-in reader session and packages EPUB 3 files locally.
 
 ## Features
 
-- Export chapters, nested navigation, internal links, chapter styles, illustrations, and available fonts.
-- Track progress, cancel an export, or close and reopen the download panel.
-- Reuse resources across chapters and report missing resources, denied permissions, and rate limits.
+- Preserve chapters, nested navigation, internal links, styles, illustrations, and available fonts.
+- Track progress, cancel downloads, and reopen the panel during an export.
+- Reuse shared resources and report missing assets, denied permissions, and rate limits.
 
 ## Requirements
 
-Use macOS 27 or later, Safari 27 or later, and a WeRead account with access to the book. BookExport supports EPUB-format books. Export only books you have permission to save.
+Use macOS 27 or later, Safari 27 or later, and a WeRead account with access to the book. Export only books you have permission to save.
 
 ## Installation
 
-Build the Safari extension from the `main` branch. Published releases through `v0.4.8` target Chromium.
+Build from `main`. Published releases through `v0.4.8` target Chromium.
 
 1. Install Bun with Homebrew and build the extension.
 
@@ -26,28 +26,28 @@ Build the Safari extension from the `main` branch. Published releases through `v
     bun run build
     ```
 
-2. In Safari, open **Safari > Settings > Advanced** and enable **Show features for web developers**.
-3. In **Safari > Settings > Developer**, choose **Add Temporary Extension…** and select `extension/`. Approve the unsigned extension when prompted.
+2. Enable **Show features for web developers** in **Safari > Settings > Advanced**.
+3. Choose **Add Temporary Extension…** in **Safari > Settings > Developer**, select `extension/`, and approve the unsigned extension.
 4. Enable BookExport in **Safari > Settings > Extensions** and allow access to WeRead.
 
-Safari removes temporary extensions after 24 hours or when Safari quits. Repeat the installation as needed. See [Apple's temporary extension instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension).
+Safari removes temporary extensions after 24 hours or when Safari quits. Repeat the installation as needed. See [Apple's instructions](https://developer.apple.com/documentation/safariservices/running-your-safari-web-extension).
 
 ## Usage
 
-1. Sign in to WeRead and open a book in the web reader.
-2. Click **BookExport** in the Safari toolbar. Grant access to the requested resource websites and click **Download EPUB**.
-3. Keep the reader tab open until the EPUB appears in Safari Downloads. If the export fails, follow the panel's guidance and click **Retry download**.
+1. Sign in to WeRead and open an EPUB-format book in its web reader.
+2. Click **BookExport** in the Safari toolbar, grant the requested website access, and click **Download EPUB**.
+3. Keep the reader tab open until the EPUB appears in Safari Downloads.
 
-If illustrations or fonts are missing, check BookExport's website access in Safari Settings. Unavailable or unsupported illustrations appear as placeholders. Requests that redirect are blocked. Follow the displayed retry guidance if WeRead limits requests.
+If an export fails, follow the panel's guidance and click **Retry download**. Check website access in Safari Settings if resources are missing. Unavailable illustrations appear as placeholders.
 
 ## Tech stack
 
-| Category    | Technology               | Details                                          |
-| ----------- | ------------------------ | ------------------------------------------------ |
-| Browser     | Safari Web Extensions    | Manifest V3 and native browser APIs              |
-| Language    | TypeScript               | Strict typing, ES2025, and Safari 27             |
-| Development | Bun, Rolldown, Oxc        | Package management, build, tests, and code checks |
-| File format | EPUB 3, Web Streams API  | Local XHTML and ZIP packaging                    |
+| Category    | Technology              | Details                       |
+| ----------- | ----------------------- | ----------------------------- |
+| Browser     | Safari Web Extensions   | Manifest V3 and native APIs   |
+| Language    | TypeScript              | Strict typing and ES2025      |
+| Development | Bun, Rolldown, Oxc      | Build, tests, and code checks |
+| File format | EPUB 3, Web Streams API | Local XHTML and ZIP packaging |
 
 ## Architecture
 
@@ -63,31 +63,31 @@ flowchart TD
     EPUB --> Downloads["Safari Downloads"]
 ```
 
-The export coordinator retrieves chapters sequentially and overlaps stylesheet and resource work. A bounded queue deduplicates resources, preserves request pacing, and releases its indexes before packaging. The background worker checks website permissions and transfers resource bytes in chunks. If a port fails before its response, subsequent requests in the reader session use the message fallback. Resource requests omit credentials and reject redirects.
+The export coordinator overlaps resource downloads with chapter retrieval. It deduplicates resources within a memory budget and reuses the message fallback if the port fails before responding. Resource requests omit credentials and reject redirects.
 
 ## Project structure
 
 ```text
 .
 ├── public/             Manifest and icons
-├── scripts/            Dependency checks, build, and release
+├── scripts/            Development and release tools
 ├── src/
 │   ├── background.ts   Toolbar and authorized resource requests
 │   ├── content.ts      Reader and panel lifecycle
-│   ├── export.ts       Export coordination and cancellation
-│   ├── assets.ts       Resource scheduling and memory budget
+│   ├── export.ts       Export coordination
+│   ├── assets.ts       Resource queue and memory budget
 │   ├── resource.ts     Resource validation and retrieval
 │   ├── io.ts           Bounded reads and cancellable waits
 │   ├── epub/           Chapter preparation and EPUB packaging
 │   ├── safari/         Extension APIs and resource transport
 │   ├── ui/             Download panel
 │   └── weread/         Reader client and signing protocol
-└── tests/              Unit tests, fixtures, and Safari acceptance
+└── tests/              Tests, fixtures, and acceptance guide
 ```
 
 ## Development
 
-Install the native validation tools and run the checks from the repository root.
+Install the native validation tools and run the checks.
 
 ```sh
 brew install epubcheck jq
@@ -95,9 +95,9 @@ bun install --no-save
 bun run check
 ```
 
-Use `bun run dev` for watch builds, `bun run test:coverage` for unit test coverage, and `bun run release` to create `BookExport.zip`. Reload the temporary extension and reader tab after rebuilding.
+Use `bun run dev` for watch builds and reload the extension and reader tab after rebuilding. Use `bun run test:coverage` to inspect coverage.
 
-See [AGENTS.md](AGENTS.md) for development and release requirements, [Safari acceptance](tests/SAFARI.md) for browser testing, and [CHANGELOG.md](CHANGELOG.md) for version history. The WeRead protocol follows the reference behavior in [WeRead Plus](https://github.com/EwenYoung/weread-plus).
+See [AGENTS.md](AGENTS.md) for development and release requirements, [Safari acceptance](tests/SAFARI.md) for browser and performance tests, and [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ## License
 
