@@ -71,17 +71,19 @@ export function resourceURL(value: string, base?: string) {
     return url.href;
 }
 
-export function resourceRequest(value: unknown) {
-    if (!value || typeof value !== 'object' || !('url' in value) || !('limit' in value)) return;
-    const { url, limit } = value;
-    if (
-        typeof url === 'string' &&
+export function validResourceLimit(limit: unknown): limit is number {
+    return (
         typeof limit === 'number' &&
         Number.isSafeInteger(limit) &&
         limit > 0 &&
         limit <= resourceLimit
-    )
-        return { url, limit };
+    );
+}
+
+export function resourceRequest(value: unknown) {
+    if (!value || typeof value !== 'object' || !('url' in value) || !('limit' in value)) return;
+    const { url, limit } = value;
+    if (typeof url === 'string' && validResourceLimit(limit)) return { url, limit };
 }
 
 export function isResourceFailure(status: unknown): status is ResourceFailure {
@@ -101,6 +103,8 @@ export async function downloadResource(
     limit: number,
     signal: AbortSignal,
 ): Promise<ResourceResponse> {
+    if (signal.aborted) return { status: 'cancelled' };
+    if (!validResourceLimit(limit)) return { status: 'limit' };
     const address = resourceURL(url);
     if (!address) return { status: 'policy' };
     const deadline = AbortSignal.timeout(15000);

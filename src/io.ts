@@ -5,6 +5,10 @@ export async function readBounded(response: Response, limit: number, signal: Abo
         void response.body?.cancel().catch(() => {});
         signal.throwIfAborted();
     }
+    if (!Number.isSafeInteger(limit) || limit < 0) {
+        void response.body?.cancel().catch(() => {});
+        throw new RangeError('Response size limit must be a nonnegative safe integer.');
+    }
     const declared = Number(response.headers.get('content-length'));
     if (declared > limit) {
         void response.body?.cancel().catch(() => {});

@@ -5,6 +5,7 @@ import { createAssetQueue } from '../../src/assets.ts';
 import { readBounded } from '../../src/io.ts';
 import {
     downloadResource,
+    resourceLimit,
     httpsURL,
     resourceFormat,
     resourceURL,
@@ -584,4 +585,49 @@ test('throttled recovery reports dependencies it can no longer restore', async (
     assert.equal(queue.path('first.png', base), '../images/image_4.png');
     assert.equal(queue.result().unavailable, 4);
     assert.equal(queue.result().rateLimited, true);
+});
+
+test('invalid response limits cancel the stream without retaining data', async () => {
+    let cancelled = false;
+    const response = new Response(
+        new ReadableStream({
+            cancel() {
+                cancelled = true;
+            },
+        }),
+    );
+    await assert.rejects(readBounded(response, NaN, testController.signal), RangeError);
+    assert.equal(cancelled, true);
+});
+
+test('resource downloads reject invalid limits and cancellation before fetching', async () => {
+    const fetch = mockFetch(async () => {
+        throw new Error('Unexpected network request');
+    });
+    for (const limit of [0, -1, NaN, Infinity, 1.5, resourceLimit + 1]) {
+        assert.deepEqual(await downloadResource(base, limit, testController.signal), {
+            status: 'limit',
+        });
+    }
+    testController.abort();
+    assert.deepEqual(await downloadResource(base, 1024, testController.signal), {
+        status: 'cancelled',
+    });
+    assert.equal(fetch.mock.calls.length, 0);
+});
+
+test('resource queues reject invalid memory configuration', () => {
+    for (const options of [
+        { budget: NaN },
+        { budget: -1 },
+        { maxResource: 0 },
+        { maxResource: resourceLimit + 1 },
+        { transferOverhead: -1 },
+        { transferOverhead: Infinity },
+    ]) {
+        assert.throws(
+            () => createAssetQueue(async () => ({ status: 'unavailable' }), testController.signal, () => 0, options),
+            RangeError,
+        );
+    }
 });

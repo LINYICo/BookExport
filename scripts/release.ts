@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { checkDependencies } from './dependencies.ts';
 
 const manifest: {
     name: string;
@@ -12,21 +13,7 @@ const manifest: {
     icons: Record<string, string>;
     action: { default_icon: Record<string, string> };
 } = JSON.parse(await readFile('extension/manifest.json', 'utf8'));
-const pkg: {
-    version: string;
-    dependencies?: Record<string, string>;
-    devDependencies?: Record<string, string>;
-    optionalDependencies?: Record<string, string>;
-    peerDependencies?: Record<string, string>;
-} = JSON.parse(await readFile('package.json', 'utf8'));
-if (
-    Object.keys(pkg.dependencies ?? {}).length ||
-    Object.keys(pkg.optionalDependencies ?? {}).length ||
-    Object.keys(pkg.peerDependencies ?? {}).length ||
-    Object.values(pkg.devDependencies ?? {}).some((version) => version !== 'latest')
-) {
-    throw new Error('Expected zero runtime dependencies and latest development dependencies.');
-}
+const pkg = await checkDependencies();
 
 if (manifest.version !== pkg.version || manifest.name !== 'BookExport')
     throw new Error('Manifest and package versions must match.');

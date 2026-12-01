@@ -3,7 +3,7 @@ import {
     downloadResource,
     isResourceFailure,
     resourceRequest,
-    resourceLimit,
+    validResourceLimit,
     type FetchAsset,
     type ResourceResponse,
 } from '../resource.ts';
@@ -182,8 +182,7 @@ export function receiveResource(
         port.onDisconnect.addListener(unavailable);
         signal.addEventListener('abort', cancel, { once: true });
         if (signal.aborted) cancel();
-        else if (!Number.isSafeInteger(limit) || limit <= 0 || limit > resourceLimit)
-            finish({ status: 'limit' });
+        else if (!validResourceLimit(limit)) finish({ status: 'limit' });
         else post({ url, limit });
     });
 }

@@ -4,6 +4,7 @@ import {
     resourceFormat,
     resourceLimit,
     resourceURL,
+    validResourceLimit,
     type FetchAsset,
     type ResourceFailure,
     type ResourceKind,
@@ -40,6 +41,11 @@ export function createAssetQueue(
 ) {
     if (!Number.isSafeInteger(concurrency) || concurrency < 1)
         throw new RangeError('Resource concurrency must be a positive integer.');
+    if (!Number.isSafeInteger(budget) || budget < 0)
+        throw new RangeError('Resource budget must be a nonnegative safe integer.');
+    if (!validResourceLimit(maxResource)) throw new RangeError('Invalid resource size limit.');
+    if (!Number.isSafeInteger(transferOverhead) || transferOverhead < 0)
+        throw new RangeError('Transfer overhead must be a nonnegative safe integer.');
     const jobs = new Map<string, Job>();
     const pending: Job[] = [];
     const active = new Set<Promise<void>>();

@@ -1,13 +1,34 @@
-import type { OutputOptions, RolldownOptions } from 'rolldown';
+import type { OutputOptions, Plugin, RolldownOptions } from 'rolldown';
 
 type ExtensionEntry = RolldownOptions & { output: OutputOptions };
 
 export const safariTarget = 'safari27';
 
+function nativeOnly(): Plugin {
+    return {
+        name: 'native-only',
+        generateBundle(_, bundle) {
+            for (const chunk of Object.values(bundle)) {
+                if (chunk.type !== 'chunk') continue;
+                if (
+                    chunk.imports.length ||
+                    chunk.dynamicImports.length ||
+                    Object.keys(chunk.modules).some((id) =>
+                        /(?:^|[/\\])node_modules[/\\]|^(?:bun|node):/.test(id),
+                    )
+                ) {
+                    this.error('Extension bundle contains an external or development dependency.');
+                }
+            }
+        },
+    };
+}
+
 function entry(name: 'content' | 'background', format: 'iife' | 'es'): ExtensionEntry {
     return {
         input: 'src/' + name + '.ts',
         platform: 'browser',
+        plugins: [nativeOnly()],
         transform: { target: safariTarget },
         moduleTypes: { '.css': 'text' },
         output: {

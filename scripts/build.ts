@@ -3,11 +3,12 @@ import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { rolldown, watch } from 'rolldown';
 import config from '../rolldown.config.ts';
+import { readPackage } from './dependencies.ts';
 
 const output = 'extension';
 
 async function syncManifest() {
-    const pkg: { version: string } = JSON.parse(await readFile('package.json', 'utf8'));
+    const pkg = await readPackage();
     const version = pkg.version;
     if (
         !/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(version) ||
@@ -67,26 +68,17 @@ if (process.argv.includes('--watch')) {
         if (event.code === 'END') console.log('BookExport rebuilt.');
     });
 } else {
-    for (const { output: options, ...input } of config) {
-        const bundle = await rolldown(input);
-        try {
-            const result = await bundle.write(options);
-            for (const chunk of result.output) {
-                if (chunk.type !== 'chunk') continue;
-                if (
-                    chunk.imports.length ||
-                    chunk.dynamicImports.length ||
-                    Object.keys(chunk.modules).some((id) =>
-                        /(?:^|[/\\])node_modules[/\\]|^(?:bun|node):/.test(id),
-                    )
-                ) {
-                    throw new Error(
-                        'Extension bundle contains an external or development dependency.',
-                    );
-                }
+    try {
+        for (const { output: options, ...input } of config) {
+            const bundle = await rolldown(input);
+            try {
+                await bundle.write(options);
+            } finally {
+                await bundle.close();
             }
-        } finally {
-            await bundle.close();
         }
+    } catch (error) {
+        await rm(output, { recursive: true, force: true });
+        throw error;
     }
 }

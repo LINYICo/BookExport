@@ -72,7 +72,7 @@ The service worker handles resource downloads for approved HTTPS hosts. It omits
 │   ├── background.ts     Toolbar action and resource requests
 │   ├── content.ts        Reader and panel lifecycle
 │   ├── export.ts         Download coordination and cancellation
-│   ├── epub/             XHTML, CSS, metadata, and ZIP packaging
+│   ├── epub/             Chapter preparation, XHTML, CSS, metadata, and ZIP packaging
 │   ├── safari/           Browser API types and port transport
 │   ├── ui/               Download panel
 │   └── weread/           WeRead client and signing protocol

@@ -1,4 +1,4 @@
-import { rewriteCss, type ResolveResource } from './epub/css.ts';
+import { rewriteCss } from './epub/css.ts';
 import { createAssetQueue } from './assets.ts';
 import {
     buildEpub,
@@ -10,10 +10,10 @@ import {
     chapterIndex,
     chapterResources,
     parseChapter,
-    rewriteChapterLinks,
     type ChapterDocument,
 } from './epub/document.ts';
 import { resourceURL, type FetchAsset, type ResourceReference } from './resource.ts';
+import { discoverResources, prepareChapter, readChapterBody } from './epub/prepare.ts';
 import { wait, yieldTask } from './io.ts';
 import { createWeReadClient, ExportError, StopExportError } from './weread/client.ts';
 
@@ -49,41 +49,6 @@ interface Options {
     emptyRetryDelaysMs?: number[];
     requestTimeoutMs?: number;
     fetchAsset?: FetchAsset;
-}
-
-// Run the same rewrite used for packaging so rejected CSS declarations and
-// removed elements cannot reserve bytes. Preserve rejected references for warnings.
-function discoverResources(
-    base: string,
-    rewrite: (resolve: ResolveResource, use: (path: string) => void) => void,
-) {
-    const candidates = new Map<string, ResourceReference>();
-    const paths = new Map<string, string>();
-    const references: ResourceReference[] = [];
-    rewrite(
-        (value, kind) => {
-            const url = resourceURL(value, base);
-            if (!url) {
-                references.push({ value, kind });
-                return;
-            }
-            const key = (kind ?? '') + ':' + url;
-            const existing = paths.get(key);
-            if (existing) return existing;
-            const path = '../candidate/' + paths.size;
-            paths.set(key, path);
-            candidates.set(path, { value: url, kind });
-            return path;
-        },
-        (path) => {
-            const reference = candidates.get(path);
-            if (reference) {
-                candidates.delete(path);
-                references.push(reference);
-            }
-        },
-    );
-    return references;
 }
 
 export function createEbookExport({
@@ -266,19 +231,11 @@ export function createEbookExport({
             signal.throwIfAborted();
 
             const parser = new DOMParser();
-            function readBody(chapter: ChapterDocument) {
-                const body = parser.parseFromString(
-                    chapter.markup,
-                    'application/xhtml+xml',
-                ).documentElement;
-                if (body.localName !== 'body') throw new Error('Could not prepare chapter XHTML.');
-                return body;
-            }
             await queue.recoverBudget(async (resolve, use) => {
                 for (const index of chaptersWithResources) {
                     signal.throwIfAborted();
                     const bodyChapter = chapters[index]!;
-                    const body = readBody(bodyChapter);
+                    const body = readChapterBody(parser, bodyChapter);
                     chapterResources(
                         body,
                         bodyChapter.embeddedCss,
@@ -301,33 +258,20 @@ export function createEbookExport({
             const use = (path: string) => usedPaths.add(path);
             for (const [index, chapter] of chapters.entries()) {
                 signal.throwIfAborted();
-                const body = readBody(chapter);
-                const embeddedCss = chapterResources(
-                    body,
-                    chapter.embeddedCss,
-                    (value, kind) => queue.path(value, chapter.base, kind),
+                const prepared = prepareChapter({
+                    parser,
+                    serializer: outputSerializer,
+                    chapter,
+                    index,
+                    chapters,
+                    documents,
+                    resolve: (value, kind) => queue.path(value, chapter.base, kind),
                     use,
-                );
-                rewriteChapterLinks(body, index, chapters, documents);
-                const attributes = Object.fromEntries(
-                    Array.from(body.attributes, ({ name, value }) => [name, value]),
-                );
-                const hasHeading = Array.from(body.querySelectorAll('h1, h2, h3, h4, h5, h6')).some(
-                    (heading) => heading.textContent.trim() === chapter.title.trim(),
-                );
-                const source = Array.from(body.childNodes, (node) =>
-                    outputSerializer.serializeToString(node),
-                ).join('');
+                });
                 const parent = parentIndices.get(String(catalog[index]?.parentChapterUid ?? ''));
                 completed.push({
-                    title: chapter.title,
-                    source,
+                    ...prepared,
                     stylesheet: chapterStyles[index] ?? fallbackStyle,
-                    properties: chapter.properties,
-                    embeddedCss,
-                    attributes,
-                    hasHeading,
-                    ...(chapter.language ? { language: chapter.language } : {}),
                     ...(parent !== undefined && parent < index ? { parent } : {}),
                     ...(catalog[index]?.sections ? { sections: catalog[index].sections } : {}),
                 });
