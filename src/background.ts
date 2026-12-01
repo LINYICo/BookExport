@@ -14,9 +14,11 @@ browser.action.onClicked.addListener((tab) => {
     const permission = tab.url.startsWith(readerOrigin + '/web/reader/')
         ? browser.permissions.request({ origins: resourceOrigins }).catch(() => false)
         : Promise.resolve(false);
-    void permission.then(openPanel).catch((error: unknown) =>
-        console.debug('[BookExport] Could not open the download panel', error),
-    );
+    void permission
+        .then(openPanel)
+        .catch((error: unknown) =>
+            console.debug('[BookExport] Could not open the download panel', error),
+        );
 });
 
 browser.runtime.onConnect.addListener((port) => {
@@ -28,13 +30,20 @@ browser.runtime.onConnect.addListener((port) => {
 });
 
 browser.runtime.onMessage.addListener((message, sender, respond) => {
-    if (!message || typeof message !== 'object' || !('type' in message) ||
-        message.type !== resourceMessage) return;
+    if (
+        !message ||
+        typeof message !== 'object' ||
+        !('type' in message) ||
+        message.type !== resourceMessage
+    )
+        return;
     if (!isReaderSender(sender, browser.runtime.id) || sender.tab?.id == null) {
         respond({ status: 'policy' });
         return;
     }
     const owner = sender.tab.id + ':' + sender.url;
-    void handleResourceMessage(message, owner).then(respond, () => respond({ status: 'unavailable' }));
+    void handleResourceMessage(message, owner).then(respond, () =>
+        respond({ status: 'unavailable' }),
+    );
     return true;
 });

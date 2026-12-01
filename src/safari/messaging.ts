@@ -1,7 +1,7 @@
 import type { Port } from './browser.ts';
 import { fetchResourceByMessage } from './messages.ts';
 import { chunkSize } from './transfer.ts';
-export { chunkSize } from './transfer.ts';
+export { chunkSize, transferOverhead } from './transfer.ts';
 import {
     downloadResource,
     isResourceFailure,
@@ -12,8 +12,6 @@ import {
 } from '../resource.ts';
 
 export const resourcePort = 'book-resource';
-// Reserve space for the encoded chunk and transient IPC copies.
-export const transferOverhead = chunkSize * 8;
 const transferTimeout = 30000;
 
 function disconnect(port: Port) {
@@ -106,7 +104,10 @@ export function receiveResource(
         let offset = 0;
         let settled = false;
         let received = false;
-        const timeout = setTimeout(() => finish({ status: 'timeout' }), transferTimeout);
+        const timeout = setTimeout(() => {
+            if (!received) onTransportFailure?.();
+            finish({ status: 'timeout' });
+        }, transferTimeout);
 
         function cleanup() {
             if (settled) return false;
@@ -209,5 +210,10 @@ export const fetchResource: FetchAsset = async (url, limit, signal) => {
         if (!disconnected) return result;
     }
     signal.throwIfAborted();
-    return fetchResourceByMessage((message) => browser.runtime.sendMessage(message), url, limit, signal);
+    return fetchResourceByMessage(
+        (message) => browser.runtime.sendMessage(message),
+        url,
+        limit,
+        signal,
+    );
 };

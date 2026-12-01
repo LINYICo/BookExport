@@ -637,3 +637,33 @@ test('resource queues reject invalid memory configuration', () => {
         );
     }
 });
+
+test('a successful CDN response preserves bytes and the complete query string', async () => {
+    const url = 'https://res.weread.qq.com/wrepub/image?token=fixture&format=png';
+    const fetch = mockFetch(async (address, options) => {
+        assert.equal(address, url);
+        assert.equal(options.credentials, 'omit');
+        assert.equal(options.redirect, 'manual');
+        const response = new Response(png);
+        Object.defineProperty(response, 'url', { value: url });
+        return response;
+    });
+    assert.deepEqual(await downloadResource(url, 1024, testController.signal), {
+        status: 'downloaded',
+        data: png,
+    });
+    assert.equal(fetch.mock.calls.length, 1);
+});
+
+test('resource redirects are reported without following the destination', async () => {
+    const fetch = mockFetch(async () =>
+        new Response(null, {
+            status: 302,
+            headers: { Location: 'https://example.com/blocked.png' },
+        }),
+    );
+    assert.deepEqual(await downloadResource(base, 1024, testController.signal), {
+        status: 'redirect',
+    });
+    assert.equal(fetch.mock.calls.length, 1);
+});

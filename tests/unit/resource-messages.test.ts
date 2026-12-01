@@ -27,14 +27,19 @@ test('resource authorization requires the reader and matching extension identity
 
 test('missing resource permission prevents fetch and identifies the exact origin', async () => {
     let calls = 0;
-    const fetchAsset = authorizedFetch(async ({ origins }) => {
-        assert.deepEqual(origins, ['https://res.weread.qq.com/*']);
-        return false;
-    }, async () => {
-        calls++;
-        return { status: 'unavailable' };
+    const fetchAsset = authorizedFetch(
+        async ({ origins }) => {
+            assert.deepEqual(origins, ['https://res.weread.qq.com/*']);
+            return false;
+        },
+        async () => {
+            calls++;
+            return { status: 'unavailable' };
+        },
+    );
+    assert.deepEqual(await fetchAsset(url, 100, new AbortController().signal), {
+        status: 'permission',
     });
-    assert.deepEqual(await fetchAsset(url, 100, new AbortController().signal), { status: 'permission' });
     assert.equal(calls, 0);
 });
 
@@ -42,15 +47,20 @@ test('request reply fallback transfers the same bytes in bounded chunks', async 
     const data = Uint8Array.from({ length: chunkSize + 7 }, (_, i) => i % 251);
     const handle = createResourceMessages(async () => ({ status: 'downloaded', data }));
     let chunks = 0;
-    const result = await fetchResourceByMessage(async (message) => {
-        const reply = await handle(message, 'tab');
-        if (reply && typeof reply === 'object' && 'chunk' in reply) {
-            assert.ok(typeof reply.chunk === 'string');
-            assert.ok(reply.chunk.length <= Math.ceil(chunkSize / 3) * 4);
-            chunks++;
-        }
-        return reply;
-    }, url, data.length, new AbortController().signal);
+    const result = await fetchResourceByMessage(
+        async (message) => {
+            const reply = await handle(message, 'tab');
+            if (reply && typeof reply === 'object' && 'chunk' in reply) {
+                assert.ok(typeof reply.chunk === 'string');
+                assert.ok(reply.chunk.length <= Math.ceil(chunkSize / 3) * 4);
+                chunks++;
+            }
+            return reply;
+        },
+        url,
+        data.length,
+        new AbortController().signal,
+    );
     assert.deepEqual(result, { status: 'downloaded', data });
     assert.equal(chunks, 2);
 });
@@ -62,7 +72,10 @@ test('request reply fallback preserves resource failures and does not retry', as
         return { status: 'rate-limited' };
     });
     const result = await fetchResourceByMessage(
-        (message) => handle(message, 'tab'), url, 100, new AbortController().signal,
+        (message) => handle(message, 'tab'),
+        url,
+        100,
+        new AbortController().signal,
     );
     assert.deepEqual(result, { status: 'rate-limited' });
     assert.equal(calls, 1);
@@ -73,14 +86,40 @@ test('cancellation aborts a request reply background transfer', async () => {
     const started = Promise.withResolvers<AbortSignal>();
     const handle = createResourceMessages(async (_url, _limit, signal) => {
         started.resolve(signal);
-        return new Promise((resolve) => signal.addEventListener('abort', () =>
-            resolve({ status: 'cancelled' }), { once: true }));
+        return new Promise((resolve) =>
+            signal.addEventListener('abort', () => resolve({ status: 'cancelled' }), {
+                once: true,
+            }),
+        );
     });
     const result = fetchResourceByMessage(
-        (message) => handle(message, 'tab'), url, 100, controller.signal,
+        (message) => handle(message, 'tab'),
+        url,
+        100,
+        controller.signal,
     );
     const backgroundSignal = await started.promise;
     controller.abort();
     await assert.rejects(result, { name: 'AbortError' });
     assert.equal(backgroundSignal.aborted, true);
+});
+
+test('a different reader cannot pull or cancel another reader session', async () => {
+    const handle = createResourceMessages(async () => ({
+        status: 'downloaded',
+        data: new Uint8Array([1, 2, 3]),
+    }));
+    const id = crypto.randomUUID();
+    assert.deepEqual(await handle({ action: 'start', id, url, limit: 100 }, 'first'), {
+        status: 'downloaded',
+        size: 3,
+    });
+    assert.deepEqual(await handle({ action: 'next', id, offset: 0 }, 'second'), {
+        status: 'policy',
+    });
+    assert.deepEqual(await handle({ action: 'cancel', id }, 'second'), { status: 'policy' });
+    assert.deepEqual(await handle({ action: 'next', id, offset: 0 }, 'first'), {
+        offset: 0,
+        chunk: 'AQID',
+    });
 });

@@ -335,7 +335,9 @@ export function createEbookExport({
                 stylesheetMissing ? 'The book stylesheet could not be loaded.' : '',
                 unavailable ? unavailable + ' resources unavailable.' : '',
                 omitted ? 'Some unsupported resource references were removed.' : '',
-                permissionDenied ? 'Grant BookExport access to the resource websites in Safari Settings, then retry.' : '',
+                permissionDenied
+                    ? 'Grant BookExport access to the resource websites in Safari Settings, then retry.'
+                    : '',
                 redirected ? 'Some resource redirects were blocked.' : '',
                 rateLimited ? 'Resource downloads stopped after a server rate limit.' : '',
             ]

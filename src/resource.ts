@@ -76,9 +76,7 @@ export function resourceURL(value: string, base?: string) {
 
 export function imageSource(src: string, deferred: string, base: string) {
     const absolute = (value: string) =>
-        /^(?:https:\/\/|\/\/)/i.test(value.trim())
-            ? resourceURL(value.trim(), base)
-            : undefined;
+        /^(?:https:\/\/|\/\/)/i.test(value.trim()) ? resourceURL(value.trim(), base) : undefined;
     return absolute(src) ?? absolute(deferred) ?? src;
 }
 

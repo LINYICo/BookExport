@@ -5,7 +5,7 @@ import {
     type FetchAsset,
     type ResourceResponse,
 } from '../resource.ts';
-import { chunkSize } from './transfer.ts';
+import { chunkSize, transferOverhead } from './transfer.ts';
 
 export const resourceMessage = 'book-resource-message';
 const deadlineMs = 35000;
@@ -13,7 +13,7 @@ const maxReserved = 128 * 1024 * 1024;
 
 type Session = {
     owner: string;
-    limit: number;
+    reservation: number;
     controller: AbortController;
     timer: ReturnType<typeof setTimeout>;
     data?: Uint8Array<ArrayBuffer>;
@@ -27,7 +27,7 @@ export function createResourceMessages(fetchAsset: FetchAsset) {
     function close(id: string, session: Session) {
         if (sessions.get(id) !== session) return;
         sessions.delete(id);
-        reserved -= session.limit;
+        reserved -= session.reservation;
         clearTimeout(session.timer);
         session.controller.abort();
         delete session.data;
@@ -48,18 +48,19 @@ export function createResourceMessages(fetchAsset: FetchAsset) {
         if (action === 'start') {
             const request = resourceRequest(message);
             if (!request || existing) return { status: 'policy' };
-            if (reserved + request.limit > maxReserved || sessions.size >= 32)
+            const reservation = request.limit * 2 + transferOverhead;
+            if (reserved + reservation > maxReserved || sessions.size >= 32)
                 return { status: 'limit' };
             const controller = new AbortController();
             const session: Session = {
                 owner,
-                limit: request.limit,
+                reservation,
                 controller,
                 timer: setTimeout(() => close(id, session), deadlineMs),
                 offset: 0,
             };
             sessions.set(id, session);
-            reserved += request.limit;
+            reserved += reservation;
             try {
                 const response = await fetchAsset(request.url, request.limit, controller.signal);
                 if (controller.signal.aborted) return { status: 'cancelled' };
@@ -131,7 +132,7 @@ export async function fetchResourceByMessage(
         )
             return { status: 'unavailable' };
         const data = new Uint8Array(header.size);
-        for (let offset = 0; offset < data.length; ) {
+        for (let offset = 0; offset < data.length;) {
             abort.throwIfAborted();
             const part = await request('next', { offset });
             const length = Math.min(chunkSize, data.length - offset);
@@ -148,8 +149,7 @@ export async function fetchResourceByMessage(
             const { read, written } = data
                 .subarray(offset, offset + length)
                 .setFromBase64(part.chunk, { lastChunkHandling: 'strict' });
-            if (read !== part.chunk.length || written !== length)
-                return { status: 'unavailable' };
+            if (read !== part.chunk.length || written !== length) return { status: 'unavailable' };
             offset += length;
         }
         abort.throwIfAborted();

@@ -179,7 +179,7 @@ export async function buildFixture() {
     );
     check(based.base === 'https://weread.qq.com/book/chapter/', 'Nested XML base was lost');
     const deferred = parseChapter(
-        '<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="../Images/figure.jpg" data-src="//res.weread.qq.com/wrepub/figure"/><img src="local.png" data-src="https://elsewhere.test/figure"/></body></html>',
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="../Images/figure.jpg" data-src="//res.weread.qq.com/wrepub/figure"/><img src="local.png" data-src="https://elsewhere.test/figure"/><img src="https://res.weread.qq.com/wrepub/real?a=1&amp;b=2" data-src="https://res.weread.qq.com/wrepub/other"/></body></html>',
         'https://weread.qq.com/web/reader/fixture',
     );
     const images = deferred.body.querySelectorAll('img');
@@ -191,6 +191,10 @@ export async function buildFixture() {
     check(
         images[1]?.getAttribute('src') === 'local.png',
         'An unsupported deferred image URL must not replace the original source',
+    );
+    check(
+        images[2]?.getAttribute('src') === 'https://res.weread.qq.com/wrepub/real?a=1&b=2',
+        'An existing CDN source must take precedence over a different deferred image',
     );
     const png = Uint8Array.fromBase64(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
