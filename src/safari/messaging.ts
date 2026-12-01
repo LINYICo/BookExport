@@ -17,12 +17,9 @@ const transferTimeout = 30000;
 function disconnect(port: Port) {
     try {
         port.disconnect();
-    } catch {
-        // Safari may already have closed the port.
-    }
+    } catch {}
 }
 
-// Pull one chunk at a time; never queue a complete Base64 copy.
 export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResource) {
     const controller = new AbortController();
     let started = false;
@@ -194,26 +191,31 @@ export function receiveResource(
     });
 }
 
-export const fetchResource: FetchAsset = async (url, limit, signal) => {
-    signal.throwIfAborted();
-    let disconnected = false;
-    let port: Port | undefined;
-    try {
-        port = browser.runtime.connect({ name: resourcePort });
-    } catch {
-        disconnected = true;
-    }
-    if (port) {
-        const result = await receiveResource(port, url, limit, signal, () => {
-            disconnected = true;
-        });
-        if (!disconnected) return result;
-    }
-    signal.throwIfAborted();
-    return fetchResourceByMessage(
-        (message) => browser.runtime.sendMessage(message),
-        url,
-        limit,
-        signal,
-    );
-};
+export function createResourceFetcher(
+    connect: () => Port = () => browser.runtime.connect({ name: resourcePort }),
+    send: (message: unknown) => Promise<unknown> = (message) => browser.runtime.sendMessage(message),
+): FetchAsset {
+    let useMessages = false;
+    return async (url, limit, signal) => {
+        signal.throwIfAborted();
+        if (!validResourceLimit(limit)) return { status: 'limit' };
+        if (!useMessages) {
+            let failed = false;
+            let port: Port | undefined;
+            try {
+                port = connect();
+            } catch {
+                failed = true;
+            }
+            if (port) {
+                const result = await receiveResource(port, url, limit, signal, () => {
+                    failed = true;
+                });
+                if (!failed) return result;
+            }
+            signal.throwIfAborted();
+            useMessages = true;
+        }
+        return fetchResourceByMessage(send, url, limit, signal);
+    };
+}

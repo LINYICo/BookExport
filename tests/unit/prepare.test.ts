@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'bun:test';
-import { discoverResources } from '../../src/epub/prepare.ts';
+import { createStylesheetCache, discoverResources } from '../../src/epub/prepare.ts';
 
 test('resource discovery retains used references and deduplicates by kind', () => {
     const base = 'https://weread.qq.com/book/chapter.xhtml';
@@ -22,4 +22,19 @@ test('resource discovery retains used references and deduplicates by kind', () =
         { value: 'https://weread.qq.com/book/figure.png', kind: 'image' },
         { value: 'https://weread.qq.com/book/figure.png', kind: 'font' },
     ]);
+});
+
+test('stylesheet cache retains nonadjacent styles and distinguishes document bases', () => {
+    const cache = createStylesheetCache(2, 100);
+    cache.set('a', 'base1', 0);
+    cache.set('b', 'base1', 1);
+    assert.equal(cache.get('a', 'base1'), 0);
+    assert.equal(cache.get('a', 'base2'), undefined);
+    cache.set('a', 'base2', 2);
+    assert.equal(cache.get('b', 'base1'), undefined);
+    assert.equal(cache.get('a', 'base1'), 0);
+    cache.set('x'.repeat(101), 'base1', 3);
+    assert.equal(cache.get('x'.repeat(101), 'base1'), undefined);
+    cache.clear();
+    assert.equal(cache.get('a', 'base1'), undefined);
 });

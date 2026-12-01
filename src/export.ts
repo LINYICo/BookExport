@@ -13,7 +13,12 @@ import {
     type ChapterDocument,
 } from './epub/document.ts';
 import { resourceURL, type FetchAsset, type ResourceReference } from './resource.ts';
-import { discoverResources, prepareChapter, readChapterBody } from './epub/prepare.ts';
+import {
+    createStylesheetCache,
+    discoverResources,
+    prepareChapter,
+    readChapterBody,
+} from './epub/prepare.ts';
 import { wait, yieldTask } from './io.ts';
 import { createWeReadClient, ExportError, StopExportError } from './weread/client.ts';
 
@@ -122,7 +127,7 @@ export function createEbookExport({
             const stylesheetIndices = new Map<string, number>();
             const chapterStyles: (number | undefined)[] = [];
             const chaptersWithResources = new Set<number>();
-            let previousStyle: { source: string; base: string; index: number } | undefined;
+            const stylesheetCache = createStylesheetCache();
             total = catalog.length;
             update({ stage: 'chapters', message: 'Downloading chapters' });
             for (const chapter of catalog) {
@@ -182,14 +187,13 @@ export function createEbookExport({
                     onStateChange();
                     continue;
                 }
-                if (previousStyle?.source === style.css && previousStyle.base === parsed.base) {
-                    chapterStyles.push(previousStyle.index);
+                const cachedStyle = stylesheetCache.get(style.css, parsed.base);
+                if (cachedStyle !== undefined) {
+                    chapterStyles.push(cachedStyle);
                     done = chapters.length;
                     onStateChange();
                     continue;
                 }
-                // Normalize against this chapter before sharing a stylesheet. Identical
-                // relative URLs can identify different resources in different chapters.
                 const styleReferences: ResourceReference[] = [];
                 const css = rewriteCss(
                     style.css,
@@ -211,15 +215,12 @@ export function createEbookExport({
                     stylesheetIndices.set(css, index);
                 }
                 chapterStyles.push(index);
-                previousStyle =
-                    style.css.length <= 64 * 1024
-                        ? { source: style.css, base: parsed.base, index }
-                        : undefined;
+                stylesheetCache.set(style.css, parsed.base, index);
                 done = chapters.length;
                 onStateChange();
             }
 
-            previousStyle = undefined;
+            stylesheetCache.clear();
             const { fallbackStyle, stylesheetMissing } = completeChapterStyles(
                 stylesheetIndices,
                 chapterStyles,
@@ -292,8 +293,7 @@ export function createEbookExport({
                 if (index % 16 === 15) await yieldTask(signal);
             }
             const { assets, unavailable, omitted, rateLimited, permissionDenied, redirected } =
-                queue.result(usedPaths);
-            queue.discardUnused(usedPaths);
+                queue.takeResult(usedPaths);
             const chapterLanguages = new Set(
                 chapters.map(({ language }) => language).filter(Boolean),
             );
@@ -303,7 +303,6 @@ export function createEbookExport({
                     ? [...chapterLanguages][0]
                     : undefined) ??
                 'und';
-            // Packaging only needs the finalized chapters and resources.
             chapters.length = 0;
             chaptersWithResources.clear();
             stylesheetIndices.clear();

@@ -91,7 +91,6 @@ export function createAssetQueue(
     }
 
     async function download(job: Job, limit: number) {
-        // Reserve two binary buffers plus temporary transport allocations.
         const reservation = limit * 2 + transferOverhead;
         reserved += reservation;
         delete job.limitedAt;
@@ -128,7 +127,6 @@ export function createAssetQueue(
         } finally {
             if (job.status === 'limit' && limit < maxResource) job.limitedAt = limit;
             reserved -= reservation;
-            // Fill a previously unused slot without waiting for this slot's cooldown.
             if (pending.length && active.size < concurrency) queueMicrotask(pump);
         }
         if (!pacing.aborted) await wait(resourceDelayMs(), pacing).catch(() => {});
@@ -219,8 +217,6 @@ export function createAssetQueue(
             }
     }
 
-    // A failed retry can make another dependency disposable. Allow one additional
-    // recovery pass only when bytes were reclaimed and a retry was attempted.
     async function recoverBudget(
         scan: (resolve: typeof path, use: (path: string) => void) => void | Promise<void>,
     ) {
@@ -249,8 +245,6 @@ export function createAssetQueue(
             discardUnused(used);
             const released = new Map<Job, { href: string; mediaType: string }>();
             if (retained === before) {
-                // A missing image removes its inline styles. If those dependencies
-                // alone prevent recovery, evict them and recheck after the retry.
                 const actual = new Set<string>();
                 await scan(path, (href) => actual.add(href));
                 for (const job of jobs.values()) {
@@ -310,5 +304,13 @@ export function createAssetQueue(
         }
     }
 
-    return { add, drain, path, result, discardUnused, recoverBudget };
+    function takeResult(usedPaths: ReadonlySet<string>) {
+        const output = result(usedPaths);
+        jobs.clear();
+        rejected.clear();
+        retained = 0;
+        return output;
+    }
+
+    return { add, drain, path, result, discardUnused, recoverBudget, takeResult };
 }

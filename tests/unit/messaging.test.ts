@@ -3,10 +3,12 @@ import { afterEach, jest, test } from 'bun:test';
 import type { Port } from '../../src/safari/browser.ts';
 import {
     chunkSize,
+    createResourceFetcher,
     receiveResource,
     resourcePort,
     serveResource,
 } from '../../src/safari/messaging.ts';
+import { createResourceMessages } from '../../src/safari/messages.ts';
 
 afterEach(() => {
     jest.useRealTimers();
@@ -237,4 +239,48 @@ test('Safari JSON ports preserve a server rate-limit response', async () => {
     const [client, server] = ports();
     serveResource(server, async () => ({ status: 'rate-limited' }));
     assert.deepEqual(await request(client, 100), { status: 'rate-limited' });
+});
+
+test('a failed port selects request reply for subsequent downloads', async () => {
+    let connections = 0;
+    let downloads = 0;
+    const handle = createResourceMessages(async () => {
+        downloads++;
+        return { status: 'downloaded', data: new Uint8Array([1, 2, 3]) };
+    });
+    const fetchAsset = createResourceFetcher(
+        () => {
+            connections++;
+            throw new Error('Port unavailable');
+        },
+        (message) => handle(message, 'reader'),
+    );
+    const signal = new AbortController().signal;
+    for (let i = 0; i < 3; i++) {
+        assert.deepEqual(await fetchAsset(url, 100, signal), {
+            status: 'downloaded',
+            data: new Uint8Array([1, 2, 3]),
+        });
+    }
+    assert.equal(connections, 1);
+    assert.equal(downloads, 3);
+});
+
+test('a server failure does not select the fallback transport', async () => {
+    let connections = 0;
+    const fetchAsset = createResourceFetcher(
+        () => {
+            connections++;
+            const [client, server] = ports();
+            serveResource(server, async () => ({ status: 'rate-limited' }));
+            return client;
+        },
+        async () => {
+            throw new Error('Unexpected fallback');
+        },
+    );
+    const signal = new AbortController().signal;
+    assert.deepEqual(await fetchAsset(url, 100, signal), { status: 'rate-limited' });
+    assert.deepEqual(await fetchAsset(url, 100, signal), { status: 'rate-limited' });
+    assert.equal(connections, 2);
 });

@@ -1,5 +1,5 @@
 import { createEbookExport } from './export.ts';
-import { fetchResource, transferOverhead } from './safari/messaging.ts';
+import { createResourceFetcher, transferOverhead } from './safari/messaging.ts';
 import { createDownloadPanel } from './ui/panel.ts';
 
 const readerKey = () => location.pathname + location.search;
@@ -38,7 +38,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
         if (!exporter) {
             const task = createEbookExport({
                 win: window,
-                fetchAsset: fetchResource,
+                fetchAsset: createResourceFetcher(),
                 resourceTransferOverhead: transferOverhead,
                 onStateChange: () => {
                     if (exporter === task) publish();

@@ -83,3 +83,43 @@ export function prepareChapter({
         ...(chapter.language ? { language: chapter.language } : {}),
     };
 }
+
+export function createStylesheetCache(maxEntries = 8, maxCharacters = 128 * 1024) {
+    const entries = new Map<string, { source: string; base: string; index: number }>();
+    let characters = 0;
+    const key = (source: string, base: string) => base.length + ':' + base + source;
+
+    return {
+        get(source: string, base: string) {
+            if (source.length + base.length > maxCharacters) return;
+            const id = key(source, base);
+            const entry = entries.get(id);
+            if (!entry) return;
+            entries.delete(id);
+            entries.set(id, entry);
+            return entry.index;
+        },
+        set(source: string, base: string, index: number) {
+            const size = source.length + base.length;
+            if (size > maxCharacters) return;
+            const id = key(source, base);
+            const previous = entries.get(id);
+            if (previous) {
+                characters -= previous.source.length + previous.base.length;
+                entries.delete(id);
+            }
+            while (entries.size >= maxEntries || characters + size > maxCharacters) {
+                const oldest = entries.entries().next().value;
+                if (!oldest) break;
+                entries.delete(oldest[0]);
+                characters -= oldest[1].source.length + oldest[1].base.length;
+            }
+            entries.set(id, { source, base, index });
+            characters += size;
+        },
+        clear() {
+            entries.clear();
+            characters = 0;
+        },
+    };
+}

@@ -656,11 +656,12 @@ test('a successful CDN response preserves bytes and the complete query string', 
 });
 
 test('resource redirects are reported without following the destination', async () => {
-    const fetch = mockFetch(async () =>
-        new Response(null, {
-            status: 302,
-            headers: { Location: 'https://example.com/blocked.png' },
-        }),
+    const fetch = mockFetch(
+        async () =>
+            new Response(null, {
+                status: 302,
+                headers: { Location: 'https://example.com/blocked.png' },
+            }),
     );
     assert.deepEqual(await downloadResource(base, 1024, testController.signal), {
         status: 'redirect',
