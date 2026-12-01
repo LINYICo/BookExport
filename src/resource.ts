@@ -95,8 +95,7 @@ export function resourceRequest(value: unknown) {
     if (typeof url === 'string' && validResourceLimit(limit)) return { url, limit };
 }
 
-export function isResourceFailure(status: unknown): status is ResourceFailure {
-    return [
+const failureStatuses = new Set<unknown>([
         'unavailable',
         'timeout',
         'limit',
@@ -106,7 +105,10 @@ export function isResourceFailure(status: unknown): status is ResourceFailure {
         'redirect',
         'cancelled',
         'rate-limited',
-    ].includes(status as ResourceFailure);
+]);
+
+export function isResourceFailure(status: unknown): status is ResourceFailure {
+    return failureStatuses.has(status);
 }
 
 export async function downloadResource(

@@ -1,18 +1,22 @@
 import type { Port } from './browser.ts';
 import { fetchResourceByMessage } from './messages.ts';
-import { chunkSize } from './transfer.ts';
-export { chunkSize, transferOverhead } from './transfer.ts';
 import {
     downloadResource,
-    isResourceFailure,
     resourceRequest,
     validResourceLimit,
     type FetchAsset,
     type ResourceResponse,
 } from '../resource.ts';
 
+import {
+    encodeTransferChunk,
+    readTransferChunk,
+    readTransferHeader,
+    sessionTimeout,
+    transferTimeout,
+} from './transfer.ts';
+
 export const resourcePort = 'book-resource';
-const transferTimeout = 30000;
 
 function disconnect(port: Port) {
     try {
@@ -25,7 +29,7 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
     let started = false;
     let bytes: Uint8Array<ArrayBuffer> | undefined;
     let offset = 0;
-    const deadline = setTimeout(close, transferTimeout + 5000);
+    const deadline = setTimeout(close, sessionTimeout);
 
     function stop() {
         if (controller.signal.aborted) return;
@@ -77,12 +81,10 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
             return;
         }
         if (message !== 'next' || !bytes) return;
-        const end = Math.min(offset + chunkSize, bytes.length);
-        const chunk = bytes.subarray(offset, end).toBase64();
-        const position = offset;
+        const { end, ...part } = encodeTransferChunk(bytes, offset);
         offset = end;
         if (offset === bytes.length) bytes = undefined;
-        post({ offset: position, chunk });
+        post(part);
     }
 
     port.onDisconnect.addListener(stop);
@@ -142,41 +144,14 @@ export function receiveResource(
         function receive(message: unknown) {
             if (settled) return;
             received = true;
-            if (!message || typeof message !== 'object') return unavailable();
             if (!bytes) {
-                if ('status' in message && isResourceFailure(message.status))
-                    return finish({ status: message.status });
-                if (
-                    !('status' in message) ||
-                    message.status !== 'downloaded' ||
-                    !('size' in message) ||
-                    typeof message.size !== 'number' ||
-                    !Number.isSafeInteger(message.size) ||
-                    message.size < 0 ||
-                    message.size > limit
-                )
-                    return unavailable();
-                bytes = new Uint8Array(message.size);
-                if (!bytes.length) return finish({ status: 'downloaded', data: bytes });
+                const header = readTransferHeader(message, limit);
+                if (header.status !== 'downloaded' || !header.data.length) return finish(header);
+                bytes = header.data;
             } else {
-                const length = Math.min(chunkSize, bytes.length - offset);
-                if (
-                    !('offset' in message) ||
-                    message.offset !== offset ||
-                    !('chunk' in message) ||
-                    typeof message.chunk !== 'string' ||
-                    message.chunk.length !== Math.ceil(length / 3) * 4
-                )
-                    return unavailable();
-                try {
-                    const { read, written } = bytes
-                        .subarray(offset, offset + length)
-                        .setFromBase64(message.chunk, { lastChunkHandling: 'strict' });
-                    if (read !== message.chunk.length || written !== length) return unavailable();
-                } catch {
-                    return unavailable();
-                }
-                offset += length;
+                const next = readTransferChunk(bytes, offset, message);
+                if (next === undefined) return unavailable();
+                offset = next;
                 if (offset === bytes.length) return finish({ status: 'downloaded', data: bytes });
             }
             post('next');

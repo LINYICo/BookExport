@@ -36,8 +36,16 @@ async function syncIcons() {
 const syncLicense = () => cp('LICENSE', join(output, 'LICENSE'));
 
 await rm(output, { recursive: true, force: true });
-await mkdir(output, { recursive: true });
-await Promise.all([syncManifest(), syncIcons(), syncLicense()]);
+try {
+    await mkdir(output, { recursive: true });
+    const results = await Promise.allSettled([syncManifest(), syncIcons(), syncLicense()]);
+    for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+    }
+} catch (error) {
+    await rm(output, { recursive: true, force: true });
+    throw error;
+}
 
 if (process.argv.includes('--watch')) {
     let pending = Promise.resolve();

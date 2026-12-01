@@ -123,3 +123,40 @@ test('a different reader cannot pull or cancel another reader session', async ()
         chunk: 'AQID',
     });
 });
+
+test('request reply rejects malformed headers and cancels the session', async () => {
+    let cancelled = false;
+    const result = await fetchResourceByMessage(
+        async (message) => {
+            if (message && typeof message === 'object' && 'action' in message) {
+                if (message.action === 'cancel') cancelled = true;
+                else return { status: 'downloaded', size: 101 };
+            }
+            return { status: 'cancelled' };
+        },
+        url,
+        100,
+        new AbortController().signal,
+    );
+    assert.deepEqual(result, { status: 'unavailable' });
+    assert.equal(cancelled, true);
+});
+
+test('request reply rejects malformed chunks and releases the server session', async () => {
+    const handle = createResourceMessages(async () => ({
+        status: 'downloaded',
+        data: new Uint8Array([1, 2, 3]),
+    }));
+    const result = await fetchResourceByMessage(
+        async (message) => {
+            const reply = await handle(message, 'reader');
+            if (reply && typeof reply === 'object' && 'chunk' in reply)
+                return { ...reply, chunk: '!!!!' };
+            return reply;
+        },
+        url,
+        100,
+        new AbortController().signal,
+    );
+    assert.deepEqual(result, { status: 'unavailable' });
+});

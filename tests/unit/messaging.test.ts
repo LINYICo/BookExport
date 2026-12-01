@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { afterEach, jest, test } from 'bun:test';
 import type { Port } from '../../src/safari/browser.ts';
 import {
-    chunkSize,
     createResourceFetcher,
     receiveResource,
     resourcePort,
     serveResource,
 } from '../../src/safari/messaging.ts';
+import { chunkSize } from '../../src/safari/transfer.ts';
 import { createResourceMessages } from '../../src/safari/messages.ts';
 
 afterEach(() => {

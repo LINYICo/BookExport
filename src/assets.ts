@@ -183,10 +183,14 @@ export function createAssetQueue(
         if (signal.aborted) pending.length = 0;
     }
 
+    function assetPath(job: Job | undefined, kind?: ResourceKind) {
+        const asset = job?.asset;
+        if (asset && matchesKind(asset.mediaType, kind)) return '../' + asset.href;
+    }
+
     function path(value: string, base: string, kind?: ResourceKind) {
         const url = resourceURL(value, base);
-        const asset = url ? jobs.get(url)?.asset : undefined;
-        if (asset && matchesKind(asset.mediaType, kind)) return '../' + asset.href;
+        return assetPath(url ? jobs.get(url) : undefined, kind);
     }
 
     function result(usedPaths?: ReadonlySet<string>) {
@@ -233,10 +237,10 @@ export function createAssetQueue(
             await scan(
                 (value, base, kind) => {
                     const url = resourceURL(value, base);
-                    const job = url && jobs.get(url);
+                    const job = url ? jobs.get(url) : undefined;
                     if (job && job.status === 'limit' && job.limitedAt !== undefined)
                         return '../pending/' + job.index;
-                    return path(value, base, kind);
+                    return assetPath(job, kind);
                 },
                 (href) => used.add(href),
             );
@@ -275,11 +279,11 @@ export function createAssetQueue(
                 await scan(
                     (value, base, kind) => {
                         const url = resourceURL(value, base);
-                        const job = url && jobs.get(url);
+                        const job = url ? jobs.get(url) : undefined;
                         const previous = job && released.get(job);
                         if (previous && matchesKind(previous.mediaType, kind))
                             return '../' + previous.href;
-                        return path(value, base, kind);
+                        return assetPath(job, kind);
                     },
                     (href) => restored.add(href),
                 );
@@ -314,5 +318,5 @@ export function createAssetQueue(
         return output;
     }
 
-    return { add, drain, path, result, discardUnused, recoverBudget, takeResult };
+    return { add, drain, path, result, recoverBudget, takeResult };
 }

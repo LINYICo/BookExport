@@ -1,5 +1,6 @@
 import { createEbookExport } from './export.ts';
-import { createResourceFetcher, transferOverhead } from './safari/messaging.ts';
+import { createResourceFetcher } from './safari/messaging.ts';
+import { transferOverhead } from './safari/transfer.ts';
 import { createDownloadPanel } from './ui/panel.ts';
 
 const readerKey = () => location.pathname + location.search;
