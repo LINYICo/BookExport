@@ -20,9 +20,10 @@ jobs:
         steps:
             - uses: actions/checkout@v7.0.1
             - name: Install native development tools
-              run: |
-                  brew update
-                  brew install epubcheck jq
+              env:
+                  HOMEBREW_CACHE: ${{ runner.temp }}/bookexport-homebrew
+                  HOMEBREW_NO_AUTO_UPDATE: '1'
+              run: brew install epubcheck jq
             - name: Resolve latest stable Node.js
               id: node
               run: |
