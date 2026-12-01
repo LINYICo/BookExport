@@ -41,7 +41,12 @@ jobs:
                   jq --version
             - name: Check formatting
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-              run: bun run format:check
+              run: |
+                  if ! bun run format:check; then
+                      bun run format
+                      git diff --exit-code
+                      exit 1
+                  fi
             - name: Lint and typecheck
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
               run: bun run check:code

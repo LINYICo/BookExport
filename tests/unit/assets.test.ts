@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, mock, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, mock, test } from 'bun:test';
+import { mockFetch } from '../fixtures/fetch.ts';
 import { createAssetQueue } from '../../src/assets.ts';
 import { readBounded } from '../../src/io.ts';
 import {
@@ -516,10 +517,9 @@ test('invalid resource concurrency fails immediately', () => {
 });
 
 test('HTTP throttling is reported without retrying resource requests', async () => {
-    const fetchMock = spyOn(globalThis, 'fetch');
     for (const status of [429, 503]) {
         let calls = 0;
-        fetchMock.mockImplementation(async () => {
+        mockFetch(async () => {
             calls++;
             return new Response(null, { status });
         });

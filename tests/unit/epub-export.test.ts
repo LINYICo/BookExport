@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, mock, spyOn, test } from 'bun:test';
+import { afterEach, mock, test } from 'bun:test';
+import { mockFetch } from '../fixtures/fetch.ts';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -33,15 +34,6 @@ import { buildZip } from '../../src/epub/zip.ts';
 afterEach(() => {
     mock.restore();
 });
-
-function mockFetch(handler: (url: string, init: RequestInit) => Promise<Response>) {
-    spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
-        handler(
-            typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
-            init ?? {},
-        ),
-    );
-}
 
 // Reference vectors
 // Generated with finlater/weread.koplugin on 2026-08-30 using the local script
@@ -531,9 +523,8 @@ test('createEbookExport reads the page source before requesting the catalog', as
         body: BodyInit | null | undefined;
         credentials: RequestCredentials | undefined;
     }[] = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, init = {}) => {
-        const u = String(url);
+    mockFetch(async (url, init) => {
+        const u = url;
         calls.push({
             url: u,
             method: init.method || 'GET',
@@ -545,44 +536,43 @@ test('createEbookExport reads the page source before requesting the catalog', as
         }
         if (init.method === 'POST') return new Response('{}');
         return new Response(readerHtml);
+    });
+    const win = {
+        location: { href: 'https://weread.qq.com/web/reader/abc', pathname: '/web/reader/abc' },
     };
-    try {
-        const win = {
-            location: { href: 'https://weread.qq.com/web/reader/abc', pathname: '/web/reader/abc' },
-        };
-        const ex = createEbookExport({
-            win,
-            chapterDelayMs: () => 0,
-            shardDelayMs: () => 0,
-            emptyRetryDelaysMs: [1, 1],
-        });
-        assert.equal(ex.viewState().disabled, false, 'the reader URL enables the export button');
-        ex.toggle();
-        await new Promise((resolve) => setTimeout(resolve, 30));
+    const ex = createEbookExport({
+        win,
+        chapterDelayMs: () => 0,
+        shardDelayMs: () => 0,
+        emptyRetryDelaysMs: [1, 1],
+    });
+    assert.equal(ex.viewState().disabled, false, 'the reader URL enables the export button');
+    ex.toggle();
+    await new Promise((resolve) => setTimeout(resolve, 30));
 
-        assert.deepEqual(
-            calls[0],
-            {
-                url: 'https://weread.qq.com/web/reader/abc',
-                method: 'GET',
-                body: undefined,
-                credentials: 'same-origin',
-            },
-            'the first request retrieves the page source',
-        );
-        assert.ok(calls.every((call) => call.credentials === 'same-origin'));
-        assert.equal(
-            JSON.parse(String(calls[1]?.body)).bookIds[0],
-            '43208843',
-            'the book ID comes from the page source',
-        );
-        assert.ok(
-            ex.viewState().message.includes('e_0'),
-            'the export stops on an empty shard: ' + ex.viewState().message,
-        );
-    } finally {
-        globalThis.fetch = originalFetch;
-    }
+    assert.deepEqual(
+        calls[0],
+        {
+            url: 'https://weread.qq.com/web/reader/abc',
+            method: 'GET',
+            body: undefined,
+            credentials: 'same-origin',
+        },
+        'the first request retrieves the page source',
+    );
+    assert.ok(calls.every((call) => call.credentials === 'same-origin'));
+    const catalogBody = calls[1]?.body;
+    assert.equal(typeof catalogBody, 'string');
+    assert.ok(typeof catalogBody === 'string');
+    assert.equal(
+        JSON.parse(catalogBody).bookIds[0],
+        '43208843',
+        'the book ID comes from the page source',
+    );
+    assert.ok(
+        ex.viewState().message.includes('e_0'),
+        'the export stops on an empty shard: ' + ex.viewState().message,
+    );
 });
 
 test('createEbookExport renews and retries empty shards and explains how to recover', async () => {
@@ -598,9 +588,8 @@ test('createEbookExport renews and retries empty shards and explains how to reco
         ],
     });
     const calls: string[] = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, init = {}) => {
-        const u = String(url);
+    mockFetch(async (url, init) => {
+        const u = url;
         if (init.method === 'POST' && u.includes('renewal')) {
             calls.push('renewal');
             return new Response('{"succ":1}');
@@ -615,75 +604,66 @@ test('createEbookExport renews and retries empty shards and explains how to reco
         }
         calls.push('other');
         return new Response(readerHtml);
-    };
-    try {
-        const ex = createEbookExport({
-            win: {
-                location: {
-                    href: 'https://weread.qq.com/web/reader/abc',
-                    pathname: '/web/reader/abc',
-                },
+    });
+    const ex = createEbookExport({
+        win: {
+            location: {
+                href: 'https://weread.qq.com/web/reader/abc',
+                pathname: '/web/reader/abc',
             },
-            chapterDelayMs: () => 0,
-            shardDelayMs: () => 0,
-            resourceDelayMs: () => 0,
-            emptyRetryDelaysMs: [1, 1],
-        });
-        ex.toggle();
-        await new Promise((resolve) => setTimeout(resolve, 60));
+        },
+        chapterDelayMs: () => 0,
+        shardDelayMs: () => 0,
+        resourceDelayMs: () => 0,
+        emptyRetryDelaysMs: [1, 1],
+    });
+    ex.toggle();
+    await new Promise((resolve) => setTimeout(resolve, 60));
 
-        assert.equal(calls.filter((c) => c === 'e_0').length, 3, 'e_0 is requested three times');
-        assert.equal(
-            calls.filter((c) => c === 'renewal').length,
-            2,
-            'the session is renewed before each retry',
-        );
-        assert.ok(
-            ex
-                .viewState()
-                .message.includes(
-                    'Your session may have expired or WeRead may be limiting requests',
-                ),
-            'the error explains how to recover: ' + ex.viewState().message,
-        );
-    } finally {
-        globalThis.fetch = originalFetch;
-    }
+    assert.equal(calls.filter((c) => c === 'e_0').length, 3, 'e_0 is requested three times');
+    assert.equal(
+        calls.filter((c) => c === 'renewal').length,
+        2,
+        'the session is renewed before each retry',
+    );
+    assert.ok(
+        ex
+            .viewState()
+            .message.includes(
+                'Your session may have expired or WeRead may be limiting requests',
+            ),
+        'the error explains how to recover: ' + ex.viewState().message,
+    );
 });
 
 test('createEbookExport reports non-JSON chapterInfos responses', async () => {
     const readerHtml =
         '<script>window.__INITIAL_STATE__ =' +
         ' {"reader":{"bookInfo":{"bookId":"43208843","title":"Test Book"},"psvts":"ps"}};(function(){});</script>';
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, init = {}) => {
-        if (init.method === 'POST' && String(url).includes('chapterInfos')) {
+    mockFetch(async (url, init) => {
+        if (init.method === 'POST' && url.includes('chapterInfos')) {
             return new Response('<html>Blocked by gateway</html>');
         }
         return new Response(readerHtml);
-    };
-    try {
-        const ex = createEbookExport({
-            win: {
-                location: {
-                    href: 'https://weread.qq.com/web/reader/abc',
-                    pathname: '/web/reader/abc',
-                },
+    });
+    const ex = createEbookExport({
+        win: {
+            location: {
+                href: 'https://weread.qq.com/web/reader/abc',
+                pathname: '/web/reader/abc',
             },
-            chapterDelayMs: () => 0,
-            shardDelayMs: () => 0,
-            emptyRetryDelaysMs: [1, 1],
-        });
-        ex.toggle();
-        await new Promise((resolve) => setTimeout(resolve, 30));
-        assert.ok(
-            ex.viewState().message.includes('Could not parse the chapterInfos response'),
-            'error message: ' + ex.viewState().message,
-        );
-        assert.doesNotMatch(ex.viewState().message, /Blocked by gateway/);
-    } finally {
-        globalThis.fetch = originalFetch;
-    }
+        },
+        chapterDelayMs: () => 0,
+        shardDelayMs: () => 0,
+        emptyRetryDelaysMs: [1, 1],
+    });
+    ex.toggle();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.ok(
+        ex.viewState().message.includes('Could not parse the chapterInfos response'),
+        'error message: ' + ex.viewState().message,
+    );
+    assert.doesNotMatch(ex.viewState().message, /Blocked by gateway/);
 });
 
 // Filenames
@@ -767,7 +747,7 @@ for (const step of ['reader request', 'chapter response body']) {
             const pendingSignals: AbortSignal[] = [];
             function waitForAbort(signal: AbortSignal) {
                 pendingSignals.push(signal);
-                return new Promise((_, reject) => {
+                return new Promise<never>((_, reject) => {
                     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
                 });
             }

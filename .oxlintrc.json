@@ -4,22 +4,13 @@
         "node": false,
         "webextensions": true
     },
-    "ignorePatterns": [
-        "extension/",
-        ".scratch/",
-        "coverage/",
-        "node_modules/"
-    ],
+    "ignorePatterns": ["extension/", ".scratch/", "coverage/", "node_modules/"],
     "rules": {
         "typescript/no-floating-promises": "error"
     },
     "overrides": [
         {
-            "files": [
-                "scripts/**/*.ts",
-                "tests/**/*.ts",
-                "rolldown.config.ts"
-            ],
+            "files": ["scripts/**/*.ts", "tests/**/*.ts", "rolldown.config.ts"],
             "env": {
                 "browser": true,
                 "node": true,

@@ -166,7 +166,7 @@ test('Cancelling between chunks stops further transfer', async () => {
 });
 
 test('Stalled resource transfers time out and abort the background request', async () => {
-    jest.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    jest.useFakeTimers();
     const [client, server] = ports();
     let backgroundSignal: AbortSignal | undefined;
     serveResource(server, async (_url, _limit, signal) => {
@@ -202,7 +202,7 @@ test('An empty response completes without requesting a chunk', async () => {
 });
 
 test('A background transfer closes when its client stops requesting data', async () => {
-    jest.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    jest.useFakeTimers();
     const [client, server] = ports();
     let backgroundSignal: AbortSignal | undefined;
     serveResource(server, async (_url, _limit, signal) => {

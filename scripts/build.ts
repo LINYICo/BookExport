@@ -80,7 +80,9 @@ if (process.argv.includes('--watch')) {
                         /(?:^|[/\\])node_modules[/\\]|^(?:bun|node):/.test(id),
                     )
                 ) {
-                    throw new Error('Extension bundle contains an external or development dependency.');
+                    throw new Error(
+                        'Extension bundle contains an external or development dependency.',
+                    );
                 }
             }
         } finally {
