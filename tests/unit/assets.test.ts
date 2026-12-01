@@ -516,9 +516,10 @@ test('invalid resource concurrency fails immediately', () => {
 });
 
 test('HTTP throttling is reported without retrying resource requests', async () => {
+    const fetchMock = spyOn(globalThis, 'fetch');
     for (const status of [429, 503]) {
         let calls = 0;
-        spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        fetchMock.mockImplementation(async () => {
             calls++;
             return new Response(null, { status });
         });

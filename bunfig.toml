@@ -1,3 +1,6 @@
+[install]
+auto = "disable"
+
 [test]
 coverageSkipTestFiles = true
 coverageReporter = ["text", "lcov"]

@@ -1,7 +1,7 @@
 import { watch as watchFiles } from 'node:fs';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { build, watch } from 'rolldown';
+import { rolldown, watch } from 'rolldown';
 import config from '../rolldown.config.ts';
 
 const output = 'extension';
@@ -61,22 +61,30 @@ if (process.argv.includes('--watch')) {
     const watcher = watch(config);
     watcher.on('event', (event) => {
         if (event.code === 'ERROR') console.error(event.error);
+        if (event.code === 'BUNDLE_END') {
+            void event.result.close().catch((error: unknown) => console.error(error));
+        }
         if (event.code === 'END') console.log('BookExport rebuilt.');
     });
 } else {
-    for (const entry of config) {
-        const result = await build(entry);
-        for (const chunk of result.output) {
-            if (chunk.type !== 'chunk') continue;
-            if (
-                chunk.imports.length ||
-                chunk.dynamicImports.length ||
-                Object.keys(chunk.modules).some((id) =>
-                    /(?:^|[/\\])node_modules[/\\]|^(?:bun|node):/.test(id),
-                )
-            ) {
-                throw new Error('Extension bundle contains an external or development dependency.');
+    for (const { output: options, ...input } of config) {
+        const bundle = await rolldown(input);
+        try {
+            const result = await bundle.write(options);
+            for (const chunk of result.output) {
+                if (chunk.type !== 'chunk') continue;
+                if (
+                    chunk.imports.length ||
+                    chunk.dynamicImports.length ||
+                    Object.keys(chunk.modules).some((id) =>
+                        /(?:^|[/\\])node_modules[/\\]|^(?:bun|node):/.test(id),
+                    )
+                ) {
+                    throw new Error('Extension bundle contains an external or development dependency.');
+                }
             }
+        } finally {
+            await bundle.close();
         }
     }
 }

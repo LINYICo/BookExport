@@ -1,8 +1,10 @@
-import type { BuildOptions } from 'rolldown';
+import type { OutputOptions, RolldownOptions } from 'rolldown';
+
+type ExtensionEntry = RolldownOptions & { output: OutputOptions };
 
 export const safariTarget = 'safari27';
 
-function entry(name: 'content' | 'background', format: 'iife' | 'es'): BuildOptions {
+function entry(name: 'content' | 'background', format: 'iife' | 'es'): ExtensionEntry {
     return {
         input: 'src/' + name + '.ts',
         platform: 'browser',

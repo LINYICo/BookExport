@@ -88,7 +88,7 @@ brew install epubcheck jq
 bun run check
 ```
 
-Run `bun run test:coverage` to collect unit test coverage. Use `bun update` to refresh the lockfile and verify the changes before committing.
+Run `bun run test:coverage` to collect unit test coverage. Run `bun run test:webview` for an optional experimental WebKit fixture on macOS; follow the Safari acceptance guide for extension validation. Use `bun update` to refresh the lockfile and verify the changes before committing.
 
 Run `bun run dev` to rebuild on changes. Reload the temporary extension and reader tab to pick up the new build. Use Safari Web Inspector to inspect the content script and background service worker.
 
