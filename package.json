@@ -5,22 +5,25 @@
     "license": "MIT",
     "type": "module",
     "scripts": {
-        "dev": "node scripts/build.ts --watch",
-        "build": "node scripts/build.ts --release",
+        "dev": "bun scripts/build.ts --watch",
+        "build": "bun scripts/build.ts --release",
         "format": "oxfmt",
         "format:check": "oxfmt --check",
-        "lint": "oxlint src tests scripts rolldown.config.ts",
-        "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tools.json",
-        "test": "node --test tests/unit/*.test.ts",
-        "test:safari": "node tests/safari.test.ts",
-        "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
-        "release": "pnpm check && node scripts/release.ts"
+        "lint": "oxlint --type-aware --type-check src tests scripts rolldown.config.ts",
+        "typecheck": "tsrs --noEmit -p src/tsconfig.json && tsrs --noEmit -p tsconfig.json",
+        "test": "bun test --timeout 65000 tests/unit",
+        "test:coverage": "bun test --timeout 65000 --coverage tests/unit",
+        "test:safari": "bun tests/safari.test.ts",
+        "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build",
+        "release": "bun run check && bun scripts/release.ts"
     },
     "devDependencies": {
+        "@types/bun": "latest",
         "@types/node": "latest",
         "oxfmt": "latest",
         "oxlint": "latest",
         "rolldown": "latest",
-        "typescript": "latest"
-    }
+        "tsrs": "latest"
+    },
+    "dependencies": {}
 }
