@@ -305,6 +305,8 @@ export function createAssetQueue(
     }
 
     function takeResult(usedPaths: ReadonlySet<string>) {
+        if (!draining || active.size || pending.length)
+            throw new Error('The resource queue must settle before transferring its result.');
         const output = result(usedPaths);
         jobs.clear();
         rejected.clear();

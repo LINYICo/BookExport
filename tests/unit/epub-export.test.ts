@@ -35,9 +35,6 @@ afterEach(() => {
     mock.restore();
 });
 
-// Reference vectors
-// Generated with finlater/weread.koplugin on 2026-08-30 using the local script
-// .scratch/epub-export/ref/fetch_weread_epub.py to detect changes in the protocol.
 
 const GOLDEN_E = {
     '43208843': 'c9c321c07293508bc9c79df',
@@ -85,11 +82,8 @@ const DECODE_PARA =
     '<p>\u7b2c\u4e00\u6bb5\uff1a\u4e2d\u6587\u4e0e ASCII \u6df7\u6392 mixed 123\u3002</p><p>\u7b2c\u4e8c\u6bb5 <b>\u52a0\u7c97</b> \u4e0e <i>\u659c\u4f53</i>\u3002</p>';
 const GOLDEN_DECODED = DECODE_PARA.repeat(8) + '<p>\uFFFF</p>'.repeat(8);
 
-// Derive the payload from the shards to avoid duplicating a long fixture.
-// Each shard's MD5 prefix checks its transcription.
 const GOLDEN_PAYLOAD = GOLDEN_SHARDS.map((shard) => shard.slice(32)).join('');
 
-// ---- MD5 ----
 
 test('md5Hex matches known vectors and Node crypto', () => {
     assert.equal(md5Hex(''), 'd41d8cd98f00b204e9800998ecf8427e');
@@ -103,7 +97,6 @@ test('md5Hex matches known vectors and Node crypto', () => {
     assert.equal(md5Hex(bytes), expected);
 });
 
-// b/c encoding
 
 test('wereadE matches reference vectors for numeric, multi-block, and Unicode input', () => {
     for (const [input, expected] of Object.entries(GOLDEN_E)) {
@@ -111,7 +104,6 @@ test('wereadE matches reference vectors for numeric, multi-block, and Unicode in
     }
 });
 
-// Request signing
 
 test('sortedQuery sorts parameters by key', () => {
     const params = {
@@ -132,7 +124,6 @@ test('wereadSign matches the reference signature', () => {
     assert.equal(wereadSign(GOLDEN_QUERY), GOLDEN_SIGN);
 });
 
-// Shard request parameters
 
 test('buildContentParams matches the reference with fixed time and randomness', () => {
     const params = buildContentParams({
@@ -168,7 +159,6 @@ test('buildContentParams sets st to 1 for CSS shards', () => {
     assert.equal(params.st, 1);
 });
 
-// Response validation and decoding
 
 test('checkedBody verifies checksums and treats short responses as empty', () => {
     const body = 'hello-shard-body';
@@ -205,7 +195,6 @@ test('prefix-only shards decode to an empty string', () => {
     assert.equal(decodeContentShards(empty, empty, empty), '');
 });
 
-// Reader state
 
 test('parseReaderState extracts book metadata and psvts', () => {
     const state = parseReaderState({
@@ -233,7 +222,6 @@ test('parseReaderState requires a book ID and uses it as the fallback title', ()
     assert.equal(state.title, '42');
 });
 
-// Catalog normalization and chapter selection
 
 test('normalizeCatalog accepts data, books, and unwrapped lists', () => {
     const chapters = [{ chapterUid: 1, title: 'Chapter One', wordCount: 100 }];
@@ -305,7 +293,6 @@ test('makeChapterXhtml includes the title, stylesheet link, and chapter body', (
     assert.ok(xhtml.includes('<p>Chapter text</p>'));
 });
 
-// EPUB packaging
 
 function readZipEntries(archive: Uint8Array<ArrayBuffer>) {
     const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
@@ -504,7 +491,6 @@ test('extractInitialState reports missing or malformed state', () => {
     );
 });
 
-// The isolated content script must fetch the reader HTML to obtain the book ID.
 test('createEbookExport reads the page source before requesting the catalog', async () => {
     const readerHtml =
         '<script>window.__INITIAL_STATE__ =' +
@@ -661,7 +647,6 @@ test('createEbookExport reports non-JSON chapterInfos responses', async () => {
     assert.doesNotMatch(ex.viewState().message, /Blocked by gateway/);
 });
 
-// Filenames
 
 test('sanitizeFilename removes invalid filename characters', () => {
     assert.equal(sanitizeFilename('a/b:c*d?"<>|'), 'abc*d?"<>|');

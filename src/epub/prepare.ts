@@ -85,7 +85,7 @@ export function prepareChapter({
 }
 
 export function createStylesheetCache(maxEntries = 8, maxCharacters = 128 * 1024) {
-    const entries = new Map<string, { source: string; base: string; index: number }>();
+    const entries = new Map<string, number>();
     let characters = 0;
     const key = (source: string, base: string) => base.length + ':' + base + source;
 
@@ -93,28 +93,25 @@ export function createStylesheetCache(maxEntries = 8, maxCharacters = 128 * 1024
         get(source: string, base: string) {
             if (source.length + base.length > maxCharacters) return;
             const id = key(source, base);
-            const entry = entries.get(id);
-            if (!entry) return;
+            const index = entries.get(id);
+            if (index === undefined) return;
             entries.delete(id);
-            entries.set(id, entry);
-            return entry.index;
+            entries.set(id, index);
+            return index;
         },
         set(source: string, base: string, index: number) {
-            const size = source.length + base.length;
-            if (size > maxCharacters) return;
+            if (maxEntries <= 0 || source.length + base.length > maxCharacters) return;
             const id = key(source, base);
-            const previous = entries.get(id);
-            if (previous) {
-                characters -= previous.source.length + previous.base.length;
-                entries.delete(id);
-            }
+            const size = id.length;
+            if (size > maxCharacters) return;
+            if (entries.delete(id)) characters -= size;
             while (entries.size >= maxEntries || characters + size > maxCharacters) {
                 const oldest = entries.entries().next().value;
                 if (!oldest) break;
                 entries.delete(oldest[0]);
-                characters -= oldest[1].source.length + oldest[1].base.length;
+                characters -= oldest[0].length;
             }
-            entries.set(id, { source, base, index });
+            entries.set(id, index);
             characters += size;
         },
         clear() {

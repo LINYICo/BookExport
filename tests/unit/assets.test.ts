@@ -668,3 +668,21 @@ test('resource redirects are reported without following the destination', async 
     });
     assert.equal(fetch.mock.calls.length, 1);
 });
+
+test('settled resource results transfer ownership and release queue indexes', async () => {
+    const queue = createAssetQueue(
+        async () => ({ status: 'downloaded', data: png }),
+        testController.signal,
+        () => 0,
+    );
+    await queue.add(['one.png', 'two.png'], base);
+    assert.throws(() => queue.takeResult(new Set()), /must settle/);
+    await queue.drain();
+    const path = queue.path('one.png', base);
+    assert.ok(path);
+    const output = queue.takeResult(new Set([path]));
+    assert.equal(output.assets.length, 1);
+    assert.deepEqual(output.assets[0]?.data, png);
+    assert.equal(queue.path('one.png', base), undefined);
+    assert.equal(queue.result().assets.length, 0);
+});

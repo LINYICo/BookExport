@@ -1,35 +1,34 @@
 # BookExport repository instructions
 
-BookExport is a temporary Safari Manifest V3 extension for macOS 27 and Safari 27 or later. Follow [WRITING.md](WRITING.md) for documentation and release notes. Write UI text, tests, documentation, and commit messages in American English. Use `type: description` for commits. Keep project code free of comments.
+Follow [WRITING.md](WRITING.md) for all documentation and release communication. Write UI text, test names, documentation, and commit messages in American English. Use `type: description` for commits.
 
-## Component boundaries
+## Code requirements
 
-- `src/background.ts` owns the toolbar action and authorized resource requests.
-- `src/content.ts` owns the reader and panel lifecycle. `src/export.ts` owns each export task.
-- `src/safari/` defines browser APIs and handles bounded JSON port and request/reply transfers.
-- `src/assets.ts`, `src/resource.ts`, and `src/io.ts` handle resource budgets, URL policy, and cancellable I/O.
-- `src/weread/` owns the WeRead client and protocol. Preserve signed requests and the reference vectors. Consult [WeRead Plus](https://github.com/EwenYoung/weread-plus) when changing the export flow.
-- `src/epub/` owns XHTML, CSS, chapter preparation, metadata, and the native `CompressionStream` ZIP writer. Generate EPUB 3 with XHTML navigation, preserve EPUB Open Container Format rules, and validate output with EPUBCheck.
-- `src/ui/` owns the download panel. `public/` holds the manifest template and icons.
+- Do not write comments in any project code. Remove existing line, block, documentation, inline, and configuration comments from source, scripts, tests, fixtures, styles, and workflows. Express intent through names, types, structure, and tests; place necessary explanations in Markdown. Preserve string literals, protocol data, and required legal notices.
+- Use native Safari APIs, strict TypeScript, ES2025, and Safari 27 or later. Keep runtime dependencies empty. Use Bun APIs only in development scripts and tests.
+- Keep browser entry points small. Preserve the component boundaries in [README.md](README.md#project-structure) and put protocol details in `src/weread/`.
+- Preserve signed requests, reference vectors, EPUB 3 navigation, chapter links, styles, illustrations, and Open Container Format requirements. Consult [WeRead Plus](https://github.com/EwenYoung/weread-plus) before changing the export protocol.
+- Validate untrusted data at its boundary. Apply resource URL and sender policy, check website permissions, omit credentials, reject redirects, validate transfer offsets and lengths, and bound response sizes.
+- Use one cancellation signal per export. Pass it through requests, waits, resource workers, and ZIP compression. Preserve request pacing, concurrency and memory limits, rate-limit handling, and cancellation. Verify changes in download efficiency without increasing server load.
+- Use bounded caches and release temporary data when its owner finishes. Avoid duplicate requests and unnecessary data transformations.
 
-## Implementation
+## Toolchain
 
-- Keep browser entry points small and protocol details in the WeRead modules.
-- Use one cancellation signal per export. Pass it to requests, waits, resource workers, and ZIP compression.
-- Validate external data at its boundary and retain precise types after validation.
-- Keep extension permissions scoped to the reader and supported resource hosts. Apply URL policy before fetching resources, omit credentials, reject redirects, and bound streamed response sizes.
-- Use native APIs, strict TypeScript, and zero third-party runtime dependencies. Keep the ES2025 and Safari 27 targets.
+- Use the latest stable macOS, Safari, WebKit, Bun, EPUBCheck, and `jq`. Install native tools through Homebrew and use `jq` for JSON inspection.
+- Keep direct dependencies on the `latest` tag. Use stable releases except for the official tsrs beta until tsrs reaches a stable release. Never install nightly or development builds. Validate installed versions with `bun run check:deps`.
+- Install with `bun install --no-save` and refresh with `bun update --latest --no-save`. Do not commit lockfiles or enable runtime auto-install.
+- Put build, lint, format, type checking, and test tools in `devDependencies`. Use stable Rolldown APIs and reject non-native imports in watch and release builds. Close bundles after use.
+- Use Oxlint type-aware linting with tsrs and retain standalone checks for both TypeScript projects, including declaration files. Pin GitHub Actions to stable release tags and let Dependabot track updates.
 
-## Toolchain and validation
+## Validation
 
-- Use Safari MCP for Safari development and acceptance. Use Computer Use only when Safari MCP is unavailable.
-- Use the latest stable macOS, Safari, WebKit, Bun, EPUBCheck, and `jq`. Install EPUBCheck and `jq` through Homebrew. Use `jq` for JSON inspection.
-- Keep each direct dependency on the `latest` tag. Use stable releases except for the official tsrs beta on the `latest` tag until its stable release. Verify installed versions with `bun run check:deps`. Do not commit a dependency lockfile. Install with `bun install --no-save` and refresh with `bun update --latest --no-save`. Keep development tools in `devDependencies` and runtime dependencies empty. Use Bun APIs only in scripts and tests. Disable runtime auto-install. Use stable Rolldown APIs, reject non-native imports during both watch and release builds, close bundles after use, and preserve separate browser and tool TypeScript projects.
-- Pin GitHub Actions to explicit stable release tags and let Dependabot track updates.
-- Run `bun run check` and complete [Safari acceptance](tests/SAFARI.md) before publishing. CI checks the source, EPUB output, build, and release ZIP on macOS. Run `bun run test:coverage` for the unit test coverage baseline. Use tsrs for both Oxlint type-aware linting and standalone project checks. Follow its official latest beta releases until the stable version is available; never install nightly or development builds. Keep full project type checks to cover declaration files and files excluded by lint rules.
+- Run `bun run check`. GitHub Actions checks formatting, types, unit tests, coverage, EPUB output, build, and release archive on macOS.
+- Use Safari MCP for browser development and acceptance; use Computer Use only when Safari MCP is unavailable. Follow [Safari acceptance](tests/SAFARI.md) for real extension checks and performance measurements.
+- Keep regression tests for resource limits, cancellation, transport failures, EPUB structure, and protocol changes. Preserve the reference fixtures documented in the acceptance guide.
+- Report observed results and skipped or failed checks accurately. Do not claim performance gains without comparable measurements.
 
 ## Release preparation
 
-1. Confirm the authorized version and update `package.json` and `CHANGELOG.md`. The build writes the package version into `extension/manifest.json`.
-2. Run `bun run release` to run the project checks and create `BookExport.zip`. Verify the archive and complete Safari acceptance.
-3. Follow the [release communication requirements](WRITING.md#release-communication) to verify and synchronize the GitHub release and Linear project update.
+1. Obtain authorization for the version and update `package.json` and [CHANGELOG.md](CHANGELOG.md). The build injects the version into the manifest.
+2. Run `bun run release`, verify `BookExport.zip`, and complete Safari acceptance. Ship only the extension files on the release allowlist.
+3. Follow [WRITING.md](WRITING.md#release-communication) to publish and verify identical release notes in GitHub and Linear.

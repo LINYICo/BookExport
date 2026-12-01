@@ -4,36 +4,35 @@ Dates use Asia/Shanghai. The 0.3.0 release published shortly after midnight on N
 
 ## Unreleased
 
-**Compatibility change.** Build and load BookExport as a temporary extension on macOS 27 or later with Safari 27 or later. The Safari migration is in development for 0.5.0. See the [installation instructions](README.md#installation).
+**Compatibility change.** Build and load BookExport as a temporary extension on macOS 27 or later with Safari 27 or later. See [installation](README.md#installation).
 
 ### Improvements
 
-- Migrate development, package management, and unit tests to Bun; use Oxlint type-aware linting and tsrs project checks.
-- Keep export controls in a native Safari panel with accessible progress, keyboard focus, and clear cancellation, retry, and completion states.
-- Generate EPUB 3 with XHTML navigation and use neutral styling when missing chapter styles cannot be inferred safely.
-- Report WeRead rate limits and display the server’s retry guidance when available.
+- Migrate development and unit tests to Bun and use Rolldown, Oxfmt, Oxlint type-aware linting, and tsrs.
+- Use a native Safari download panel with accessible progress and cancellation, retry, and completion states.
+- Generate EPUB 3 with XHTML navigation and neutral styling when chapter styles cannot be inferred safely.
+- Report resource permission failures, blocked redirects, and WeRead rate limits with retry guidance.
 
 ### Optimizations
 
-- Overlap stylesheet retrieval with resource discovery and use available download slots as resource reservations are freed.
-- Reduce allocation and repeated work when decoding WeRead responses, normalizing styles, finding referenced resources, and preparing chapters.
-- Store ZIP entries without compression when deflate would make them larger.
+- Overlap stylesheet retrieval with resource discovery and reuse available download slots while preserving request pacing.
+- Reuse the working resource transport after a failed port and cache repeated styles within a bounded budget.
+- Release resource indexes before EPUB assembly and avoid storing compressed ZIP entries that exceed their original size.
 
 ### Fixes
 
-- Count completed chapters accurately and retain resource failure details when the server throttles recovery requests.
-- Cancel exports when the reader navigates away or closes, and terminate stalled transfers and response reads promptly.
-- Preserve relative chapter links and resources when a chapter declares an XML base on both the document root and body.
-- Preserve cross-chapter links and skip invalid resource requests when WeRead provides EPUB filenames without source document URLs.
-- Use approved image URLs from WeRead’s deferred image markup when the original source points to a relative placeholder.
+- Preserve original CDN image URLs and use approved deferred URLs for relative placeholders.
+- Provide a bounded request/reply transport when a resource port fails before its response.
+- Preserve chapter links, resources, and document bases, including when catalog entries provide EPUB filenames instead of URLs.
+- Count completed chapters accurately, retain resource failure details, and cancel stalled transfers when the reader navigates away or closes.
 
 ### Security
 
-- Limit resource requests to authorized reader frames. Validate transfer offsets and sizes before accepting data or allocating buffers.
+- Check website permissions and reader sender identity, validate resource and transfer limits, and keep development dependencies out of extension bundles.
 
 ### Removed
 
-- Remove Chromium support from the current build and drop the legacy NCX navigation file from exported EPUBs.
+- Remove Chromium support from the current build and drop legacy NCX navigation from exported EPUBs.
 
 ## 0.4.8 - 2026-11-29
 
