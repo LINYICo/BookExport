@@ -96,15 +96,15 @@ export function resourceRequest(value: unknown) {
 }
 
 const failureStatuses = new Set<unknown>([
-        'unavailable',
-        'timeout',
-        'limit',
-        'unsupported',
-        'policy',
-        'permission',
-        'redirect',
-        'cancelled',
-        'rate-limited',
+    'unavailable',
+    'timeout',
+    'limit',
+    'unsupported',
+    'policy',
+    'permission',
+    'redirect',
+    'cancelled',
+    'rate-limited',
 ]);
 
 export function isResourceFailure(status: unknown): status is ResourceFailure {
