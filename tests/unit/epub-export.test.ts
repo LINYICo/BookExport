@@ -946,7 +946,10 @@ test('missing chapter styles use a shared style only when unambiguous', () => {
         fallbackStyle: 0,
         stylesheetMissing: false,
     });
-    const mixed = new Map([['p { color: red; }', 0], ['p { color: blue; }', 1]]);
+    const mixed = new Map([
+        ['p { color: red; }', 0],
+        ['p { color: blue; }', 1],
+    ]);
     assert.deepEqual(completeChapterStyles(mixed, [0, undefined, 1]), {
         fallbackStyle: 2,
         stylesheetMissing: true,

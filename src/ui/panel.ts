@@ -36,15 +36,7 @@ export function createDownloadPanel(onDownload: () => void) {
     const button = root.querySelector<HTMLButtonElement>('.download-button');
     const warning = root.querySelector<HTMLElement>('.resource-warning');
     const closeButton = root.querySelector<HTMLButtonElement>('.close');
-    if (
-        !dialog ||
-        !heading ||
-        !progress ||
-        !status ||
-        !button ||
-        !warning ||
-        !closeButton
-    )
+    if (!dialog || !heading || !progress || !status || !button || !warning || !closeButton)
         throw new Error('Download panel is incomplete');
 
     const isOpen = () => host.isConnected && dialog.matches(':popover-open');
@@ -88,7 +80,8 @@ export function createDownloadPanel(onDownload: () => void) {
                       : 'Download EPUB';
         if (button.textContent !== label) button.textContent = label;
         const unavailable = !available || disabled;
-        if (unavailable && root.activeElement === button) closeButton.focus({ preventScroll: true });
+        if (unavailable && root.activeElement === button)
+            closeButton.focus({ preventScroll: true });
         button.toggleAttribute('disabled', unavailable);
         button.toggleAttribute('data-running', running);
         if (failed && !button.hasAttribute('aria-describedby'))

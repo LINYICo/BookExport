@@ -6,7 +6,7 @@ BookExport is a temporary Safari Web Extension for macOS that exports EPUB-forma
 
 - Export chapters, a linked table of contents, chapter styles, and available illustrations.
 - Follow progress in the download panel. Close and reopen it while an export runs, or use **Cancel download** to stop the export.
-- Get a summary when the EPUB is ready, including a count of unavailable illustrations. The EPUB includes placeholders for those images.
+- Get a summary when the EPUB is ready, including a count of unavailable resources. The EPUB includes placeholders for missing illustrations.
 
 ## Requirements
 

@@ -15,15 +15,13 @@ permissions:
 
 jobs:
     test:
-        runs-on: macos-latest
+        runs-on: macos-26-intel
         timeout-minutes: 20
         steps:
             - uses: actions/checkout@v7.0.1
             - name: Install native development tools
               run: |
-                  brew update
                   brew install epubcheck jq
-                  brew upgrade epubcheck jq
             - name: Resolve latest stable Node.js
               id: node
               run: |
@@ -35,14 +33,11 @@ jobs:
             - uses: pnpm/action-setup@v6.1.1
               with:
                   version: latest
-            - name: Install and refresh development dependencies
+            - name: Install locked development dependencies
               id: dependencies
               run: |
                   pnpm install --frozen-lockfile
-                  pnpm update
                   pnpm list --depth 0
-                  git --no-pager diff --no-color -- package.json pnpm-lock.yaml
-                  git diff --exit-code -- package.json
             - name: Verify toolchain
               run: |
                   sw_vers
@@ -51,7 +46,6 @@ jobs:
                   epubcheck --version
                   jq --version
             - name: Check formatting
-              id: format
               if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
               run: pnpm format:check
             - name: Lint
@@ -70,8 +64,3 @@ jobs:
             - name: Verify release ZIP
               if: ${{ !cancelled() && steps.build.outcome == 'success' }}
               run: node scripts/release.ts
-            - name: Show formatting corrections
-              if: ${{ !cancelled() && steps.format.outcome == 'failure' }}
-              run: |
-                  pnpm format
-                  git --no-pager diff --no-color -- . ':!pnpm-lock.yaml'

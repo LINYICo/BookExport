@@ -65,13 +65,19 @@ function testDownloadPanel() {
             running: true,
             message: 'Preparing download',
         });
-        check(!progress.hidden && !progress.hasAttribute('value'), 'Expected indeterminate progress');
+        check(
+            !progress.hidden && !progress.hasAttribute('value'),
+            'Expected indeterminate progress',
+        );
         panel.render({ ...view, stage: 'chapters', running: true, done: 2, total: 5 });
         check(progress.value === 2 && progress.max === 5, 'Incorrect chapter progress');
         check(status.textContent === '2 of 5 chapters', 'Chapter status is missing');
         button.focus();
         panel.render({ ...view, stage: 'cancelling', running: true, disabled: true });
-        check(shadow.activeElement?.classList.contains('close'), 'Cancellation lost keyboard focus');
+        check(
+            shadow.activeElement?.classList.contains('close'),
+            'Cancellation lost keyboard focus',
+        );
         check(button.disabled && !progress.hasAttribute('value'), 'Incorrect cancellation state');
         panel.render({ ...view, stage: 'failed', message: 'Retry this download' });
         check(!button.disabled && button.textContent === 'Retry download', 'Retry is unavailable');
@@ -82,7 +88,10 @@ function testDownloadPanel() {
             total: 5,
             message: 'EPUB sent to downloads',
         });
-        check(button.textContent === 'Download again' && progress.value === 5, 'Completion was lost');
+        check(
+            button.textContent === 'Download again' && progress.value === 5,
+            'Completion was lost',
+        );
         panel.close();
         host.remove();
         panel.open(view);
@@ -134,6 +143,11 @@ export async function buildFixture() {
         'https://weread.qq.com/web/reader/fixture',
     );
     check(legacy.body.children.length === 2, 'HTML fallback lost chapter nodes');
+    const based = parseChapter(
+        '<html xmlns="http://www.w3.org/1999/xhtml" xml:base="/book/"><body xml:base="chapter/"><img src="image.png"/></body></html>',
+        'https://weread.qq.com/web/reader/fixture',
+    );
+    check(based.base === 'https://weread.qq.com/book/chapter/', 'Nested XML base was lost');
     const png = Uint8Array.fromBase64(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
     );

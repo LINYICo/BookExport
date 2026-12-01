@@ -333,7 +333,12 @@ export function createEbookExport({
             for (const [css, index] of stylesheetIndices) {
                 signal.throwIfAborted();
                 stylesheets.push(
-                    rewriteCss(css, (value, kind) => queue.path(value, readerUrl, kind), false, use),
+                    rewriteCss(
+                        css,
+                        (value, kind) => queue.path(value, readerUrl, kind),
+                        false,
+                        use,
+                    ),
                 );
                 if (index % 16 === 15) await yieldTask(signal);
             }

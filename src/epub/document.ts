@@ -47,11 +47,14 @@ export function parseChapter(source: string, readerUrl: string, catalogHref?: st
     ).join('\n');
     const canonical = root.querySelector('link[rel="canonical"]')?.getAttribute('href');
     const href = httpsURL(catalogHref ?? '', readerUrl) ?? httpsURL(canonical ?? '', readerUrl);
-    const sourceBase =
-        root.querySelector('base[href]')?.getAttribute('href') ??
-        body?.getAttribute('xml:base') ??
-        root.getAttribute('xml:base');
-    const base = httpsURL(sourceBase ?? '', href?.href ?? readerUrl) ?? href ?? new URL(readerUrl);
+    const documentUrl = href ?? new URL(readerUrl);
+    const htmlBase = httpsURL(
+        root.querySelector('base[href]')?.getAttribute('href') ?? '',
+        documentUrl.href,
+    );
+    const rootBase = httpsURL(root.getAttribute('xml:base') ?? '', documentUrl.href);
+    const bodyBase = httpsURL(body?.getAttribute('xml:base') ?? '', (rootBase ?? documentUrl).href);
+    const base = htmlBase ?? bodyBase ?? rootBase ?? documentUrl;
     if (body) {
         for (const name of ['class', 'id', 'style']) {
             const value = body.getAttribute(name);

@@ -22,6 +22,7 @@ BookExport is a temporary Safari Manifest V3 extension for macOS 27 and Safari 2
 
 ## Toolchain and validation
 
+- Use Safari MCP for Safari development and acceptance. Use Computer Use only when Safari MCP is unavailable.
 - Use the latest stable macOS, Safari, WebKit, pnpm, EPUBCheck, and `jq`, plus Node.js Current. Install EPUBCheck and `jq` through Homebrew. Use `jq` for JSON inspection.
 - Keep each direct development dependency on the `latest` tag. Use `pnpm install --frozen-lockfile` for a reproducible install. Use `pnpm update` to refresh the lockfile, then validate and commit it with the dependency update.
 - Pin GitHub Actions to explicit stable release tags and let Dependabot track updates.
