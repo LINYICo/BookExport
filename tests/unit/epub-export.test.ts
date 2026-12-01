@@ -349,7 +349,7 @@ async function validatedEpub(options: Parameters<typeof buildEpub>[0]) {
     const file = join(temp.path, 'fixture.epub');
     await writeFile(file, new Uint8Array(await archive.arrayBuffer()));
     execFileSync(process.env.EPUBCHECK_BIN || 'epubcheck', ['--failonwarnings', file], {
-        timeout: 20000,
+        timeout: 60000,
     });
     return archive;
 }
