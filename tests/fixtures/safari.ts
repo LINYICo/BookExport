@@ -17,19 +17,22 @@ function check(condition: unknown, message: string) {
 
 function testDownloadPanel() {
     // Inspect the closed shadow root without exposing a production test API.
-    const attachShadow = Element.prototype.attachShadow;
+    const attachShadow = Object.getOwnPropertyDescriptor(Element.prototype, 'attachShadow');
+    if (!attachShadow || typeof attachShadow.value !== 'function')
+        throw new Error('Missing attachShadow method');
+    const original = attachShadow.value as (this: Element, init: ShadowRootInit) => ShadowRoot;
     let shadow: ShadowRoot | undefined;
     let panel: ReturnType<typeof createDownloadPanel>;
     let downloads = 0;
     Element.prototype.attachShadow = function (init) {
-        const root = attachShadow.call(this, init);
+        const root = original.call(this, init);
         shadow = root;
         return root;
     };
     try {
         panel = createDownloadPanel(() => downloads++);
     } finally {
-        Element.prototype.attachShadow = attachShadow;
+        Object.defineProperty(Element.prototype, 'attachShadow', attachShadow);
     }
 
     if (!shadow) throw new Error('Download panel has no shadow root');

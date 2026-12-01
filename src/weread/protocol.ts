@@ -106,7 +106,9 @@ export function wereadE(value: string | number) {
 
 // Request signing
 
-function jsString(value: unknown) {
+type QueryValue = string | number | boolean | null | undefined;
+
+function jsString(value: QueryValue) {
     if (value === true) return 'true';
     if (value === false) return 'false';
     if (value === null || value === undefined) return 'null';
@@ -114,14 +116,14 @@ function jsString(value: unknown) {
 }
 
 // Match Python's urllib.parse.quote(safe='') by also escaping !'()*.
-function quoteParam(value: unknown) {
+function quoteParam(value: QueryValue) {
     return encodeURIComponent(jsString(value)).replace(
         /[!'()*]/g,
         (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase(),
     );
 }
 
-export function sortedQuery(params: Record<string, unknown>) {
+export function sortedQuery(params: Record<string, QueryValue>) {
     return Object.keys(params)
         .sort()
         .map((key) => key + '=' + quoteParam(params[key]))

@@ -16,3 +16,5 @@ coverage/
 .retro/
 .scratch/
 AGENTS.md.bak.*
+bun.lock
+bun.lockb

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, beforeEach, mock, test } from 'bun:test';
+import { mockFetch } from '../fixtures/fetch.ts';
 import { createAssetQueue } from '../../src/assets.ts';
 import { readBounded } from '../../src/io.ts';
 import {
@@ -9,6 +10,19 @@ import {
     resourceURL,
     type ResourceResponse,
 } from '../../src/resource.ts';
+
+let testController: AbortController;
+const cleanup: (() => void)[] = [];
+
+beforeEach(() => {
+    testController = new AbortController();
+});
+
+afterEach(() => {
+    testController.abort();
+    for (const dispose of cleanup.splice(0)) dispose();
+    mock.restore();
+});
 
 const base = 'https://assets.weread.qq.com/books/intro.xhtml';
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -116,12 +130,11 @@ test('the book queue enforces its bound and assigns paths in discovery order', a
 
 test(
     'draining a finished resource queue skips the final cooldown',
-    { timeout: 1000 },
-    async (t) => {
+    async () => {
         const cooling = Promise.withResolvers<void>();
         const queue = createAssetQueue(
             async () => ({ status: 'downloaded', data: png }),
-            t.signal,
+            testController.signal,
             () => {
                 cooling.resolve();
                 return 60000;
@@ -132,6 +145,7 @@ test(
         await queue.drain();
         assert.equal(queue.result().assets.length, 1);
     },
+    1000,
 );
 
 test('resource reservations cap reads and preserve other images when the budget is reached', async () => {
@@ -275,14 +289,14 @@ test('mistyped resources free their reservation and counts are independent of pa
     assert.equal(outcome.unavailable, 2);
 });
 
-test('budget recovery retries only useful resources with a larger allowance', async (t) => {
+test('budget recovery retries only useful resources with a larger allowance', async () => {
     const reads: number[] = [];
     const queue = createAssetQueue(
         async (_url, limit) => {
             reads.push(limit);
             return limit < png.length ? { status: 'limit' } : { status: 'downloaded', data: png };
         },
-        t.signal,
+        testController.signal,
         () => 0,
         { budget: 20, maxResource: 8 },
     );
@@ -300,7 +314,7 @@ test('budget recovery retries only useful resources with a larger allowance', as
     );
 });
 
-test('budget recovery reclaims dependencies after a failed retry', async (t) => {
+test('budget recovery reclaims dependencies after a failed retry', async () => {
     const reads: number[] = [];
     const image = new Uint8Array(10);
     image.set(png);
@@ -314,7 +328,7 @@ test('budget recovery reclaims dependencies after a failed retry', async (t) => 
             const data = url.endsWith('/needed.png') ? large : image;
             return data.length > limit ? { status: 'limit' } : { status: 'downloaded', data };
         },
-        t.signal,
+        testController.signal,
         () => 0,
         { budget: 40, maxResource: 12 },
     );
@@ -347,7 +361,7 @@ test('budget recovery reclaims dependencies after a failed retry', async (t) => 
 });
 
 for (const settled of [false, true]) {
-    test('a later font reference restores a mismatched resource, settled=' + settled, async (t) => {
+    test('a later font reference restores a mismatched resource, settled=' + settled, async () => {
         const gate = Promise.withResolvers<void>();
         const cooling = Promise.withResolvers<void>();
         let fetches = 0;
@@ -357,7 +371,7 @@ for (const settled of [false, true]) {
                 await gate.promise;
                 return { status: 'downloaded', data: new TextEncoder().encode('wOF2xxxx') };
             },
-            t.signal,
+            testController.signal,
             () => {
                 cooling.resolve();
                 return 0;
@@ -384,13 +398,13 @@ for (const settled of [false, true]) {
     });
 }
 
-test('a decoration on an oversized image cannot crowd out a required illustration', async (t) => {
+test('a decoration on an oversized image cannot crowd out a required illustration', async () => {
     const queue = createAssetQueue(
         async (url, limit) => {
             if (url.endsWith('/oversized') || limit < png.length) return { status: 'limit' };
             return { status: 'downloaded', data: png };
         },
-        t.signal,
+        testController.signal,
         () => 0,
         { budget: 20, maxResource: 8 },
     );
@@ -409,7 +423,7 @@ test('a decoration on an oversized image cannot crowd out a required illustratio
     assert.equal(queue.path('illustration', base), '../images/image_3.png');
 });
 
-test('restoring a budget-limited image restores its own decoration', async (t) => {
+test('restoring a budget-limited image restores its own decoration', async () => {
     const large = new Uint8Array(13);
     large.set(png);
     const queue = createAssetQueue(
@@ -417,7 +431,7 @@ test('restoring a budget-limited image restores its own decoration', async (t) =
             const data = url.endsWith('/image') ? large : png;
             return data.length > limit ? { status: 'limit' } : { status: 'downloaded', data };
         },
-        t.signal,
+        testController.signal,
         () => 0,
         { budget: 32, maxResource: 16 },
     );
@@ -502,17 +516,13 @@ test('invalid resource concurrency fails immediately', () => {
     );
 });
 
-test('HTTP throttling is reported without retrying resource requests', async (t) => {
-    const originalFetch = globalThis.fetch;
-    t.after(() => {
-        globalThis.fetch = originalFetch;
-    });
+test('HTTP throttling is reported without retrying resource requests', async () => {
     for (const status of [429, 503]) {
         let calls = 0;
-        globalThis.fetch = async () => {
+        mockFetch(async () => {
             calls++;
             return new Response(null, { status });
-        };
+        });
         const result = await downloadResource(base, 1024, new AbortController().signal);
         assert.deepEqual(result, { status: 'rate-limited' });
         assert.equal(calls, 1);
@@ -521,10 +531,9 @@ test('HTTP throttling is reported without retrying resource requests', async (t)
 
 test(
     'released reservations fill unused slots before cooldown ends',
-    { timeout: 2000 },
-    async (t) => {
+    async () => {
         const controller = new AbortController();
-        t.after(() => controller.abort());
+        cleanup.push(() => controller.abort());
         let started = 0;
         let releaseFirst!: () => void;
         const first = new Promise<void>((resolve) => {
@@ -548,9 +557,10 @@ test(
         await queue.drain();
         assert.equal(queue.result().assets.length, 2);
     },
+    2000,
 );
 
-test('throttled recovery reports dependencies it can no longer restore', async (t) => {
+test('throttled recovery reports dependencies it can no longer restore', async () => {
     const image = new Uint8Array(21);
     image.set(png);
     const queue = createAssetQueue(
@@ -560,7 +570,7 @@ test('throttled recovery reports dependencies it can no longer restore', async (
             const data = url.endsWith('/first.png') ? image : png;
             return data.length > limit ? { status: 'limit' } : { status: 'downloaded', data };
         },
-        t.signal,
+        testController.signal,
         () => 0,
         { budget: 64, maxResource: 32 },
     );

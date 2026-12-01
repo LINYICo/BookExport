@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, jest, test } from 'bun:test';
 import type { Port } from '../../src/safari/browser.ts';
 import {
     chunkSize,
@@ -7,6 +7,10 @@ import {
     resourcePort,
     serveResource,
 } from '../../src/safari/messaging.ts';
+
+afterEach(() => {
+    jest.useRealTimers();
+});
 
 function event<Args extends unknown[]>() {
     const listeners = new Set<(...args: Args) => void>();
@@ -161,8 +165,8 @@ test('Cancelling between chunks stops further transfer', async () => {
     assert.equal(requests, 2);
 });
 
-test('Stalled resource transfers time out and abort the background request', async (t) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
+test('Stalled resource transfers time out and abort the background request', async () => {
+    jest.useFakeTimers();
     const [client, server] = ports();
     let backgroundSignal: AbortSignal | undefined;
     serveResource(server, async (_url, _limit, signal) => {
@@ -171,7 +175,7 @@ test('Stalled resource transfers time out and abort the background request', asy
     });
     const pending = request(client, 100);
     await Promise.resolve();
-    t.mock.timers.tick(30000);
+    jest.advanceTimersByTime(30000);
     assert.deepEqual(await pending, { status: 'timeout' });
     assert.equal(backgroundSignal?.aborted, true);
 });
@@ -197,8 +201,8 @@ test('An empty response completes without requesting a chunk', async () => {
     assert.deepEqual(result, { status: 'downloaded', data: new Uint8Array() });
 });
 
-test('A background transfer closes when its client stops requesting data', async (t) => {
-    t.mock.timers.enable({ apis: ['setTimeout'] });
+test('A background transfer closes when its client stops requesting data', async () => {
+    jest.useFakeTimers();
     const [client, server] = ports();
     let backgroundSignal: AbortSignal | undefined;
     serveResource(server, async (_url, _limit, signal) => {
@@ -212,7 +216,7 @@ test('A background transfer closes when its client stops requesting data', async
     client.postMessage({ url, limit: 10 });
     await Promise.resolve();
     await Promise.resolve();
-    t.mock.timers.tick(35000);
+    jest.advanceTimersByTime(35000);
     assert.equal(closed, true);
     assert.equal(backgroundSignal?.aborted, true);
 });

@@ -12,7 +12,22 @@ const manifest: {
     icons: Record<string, string>;
     action: { default_icon: Record<string, string> };
 } = JSON.parse(await readFile('extension/manifest.json', 'utf8'));
-const pkg: { version: string } = JSON.parse(await readFile('package.json', 'utf8'));
+const pkg: {
+    version: string;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    optionalDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+} = JSON.parse(await readFile('package.json', 'utf8'));
+if (
+    Object.keys(pkg.dependencies ?? {}).length ||
+    Object.keys(pkg.optionalDependencies ?? {}).length ||
+    Object.keys(pkg.peerDependencies ?? {}).length ||
+    Object.values(pkg.devDependencies ?? {}).some((version) => version !== 'latest')
+) {
+    throw new Error('Expected zero runtime dependencies and latest development dependencies.');
+}
+
 if (manifest.version !== pkg.version || manifest.name !== 'BookExport')
     throw new Error('Manifest and package versions must match.');
 
@@ -43,6 +58,9 @@ try {
     const zip = join(staging, 'BookExport.zip');
     execFileSync('zip', ['-q', '-X', zip, ...files], { cwd: 'extension' });
     execFileSync('unzip', ['-tq', zip], { stdio: 'inherit' });
+    const entries = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).trim().split('\n');
+    if (entries.length !== files.size || entries.some((file) => !files.has(file)))
+        throw new Error('Release ZIP contains unexpected files.');
     await rename(zip, archive);
     console.log(archive);
 } finally {

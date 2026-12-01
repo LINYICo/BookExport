@@ -1,0 +1,10 @@
+[install]
+auto = "disable"
+
+[install.lockfile]
+save = false
+
+[test]
+coverageSkipTestFiles = true
+coverageReporter = ["text", "lcov"]
+coverageDir = "coverage"

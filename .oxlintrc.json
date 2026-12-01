@@ -1,4 +1,28 @@
 {
-    "env": { "browser": true, "node": true, "webextensions": true },
-    "ignorePatterns": ["extension/", ".scratch/"]
+    "env": {
+        "browser": true,
+        "node": false,
+        "webextensions": true
+    },
+    "ignorePatterns": ["extension/", ".scratch/", "coverage/", "node_modules/"],
+    "rules": {
+        "typescript/no-floating-promises": "error"
+    },
+    "overrides": [
+        {
+            "files": ["scripts/**/*.ts", "tests/**/*.ts", "rolldown.config.ts"],
+            "env": {
+                "browser": true,
+                "node": true,
+                "webextensions": false
+            },
+            "globals": {
+                "Bun": "readonly"
+            }
+        }
+    ],
+    "options": {
+        "typeAware": true,
+        "typeCheck": true
+    }
 }

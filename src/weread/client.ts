@@ -28,6 +28,10 @@ function record(value: unknown): Record<string, unknown> {
         : {};
 }
 
+function identifier(value: unknown) {
+    return (typeof value === 'string' || typeof value === 'number') && value ? String(value) : '';
+}
+
 export function extractInitialState(html: string): unknown {
     const json = html.match(/window\.__INITIAL_STATE__\s*=\s*(\{[\s\S]*?\})\s*;\s*\(function/)?.[1];
     if (!json)
@@ -44,7 +48,7 @@ export function extractInitialState(html: string): unknown {
 export function parseReaderState(state: unknown): Book {
     const reader = record(record(state).reader);
     const info = record(reader.bookInfo);
-    const bookId = String(info.bookId || '');
+    const bookId = identifier(info.bookId);
     if (!bookId) throw new ExportError('Open a book in the WeRead reader and retry.');
     const language = languageTag(info.language ?? info.lang);
     return {
@@ -69,7 +73,7 @@ export function normalizeCatalog(payload: unknown, bookId: string): Chapter[] {
             : [payload];
     for (const candidate of candidates) {
         const item = record(candidate);
-        if (String(item.bookId || record(item.book).bookId || '') !== bookId) continue;
+        if ((identifier(item.bookId) || identifier(record(item.book).bookId)) !== bookId) continue;
         const chapters = item.updated ?? item.chapterInfos ?? item.chapters ?? [];
         if (!Array.isArray(chapters))
             throw new ExportError('Unexpected chapterInfos response format');
@@ -245,7 +249,7 @@ export function createWeReadClient(
         if (text.includes('"errcode"')) {
             let code = '';
             try {
-                code = String(record(JSON.parse(text)).errcode || '');
+                code = identifier(record(JSON.parse(text)).errcode);
             } catch {}
             if (code === '-2012') throw new ShardError('Session expired (-2012)', 'auth');
             throw new ExportError(

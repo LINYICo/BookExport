@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { afterEach, mock, test } from 'bun:test';
+import { mockFetch } from '../fixtures/fetch.ts';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -29,6 +30,10 @@ import { makeChapterXhtml } from '../../src/epub/document.ts';
 import { buildEpub, completeChapterStyles, sanitizeFilename } from '../../src/epub/builder.ts';
 import { createEbookExport } from '../../src/export.ts';
 import { buildZip } from '../../src/epub/zip.ts';
+
+afterEach(() => {
+    mock.restore();
+});
 
 // Reference vectors
 // Generated with finlater/weread.koplugin on 2026-08-30 using the local script
@@ -518,58 +523,54 @@ test('createEbookExport reads the page source before requesting the catalog', as
         body: BodyInit | null | undefined;
         credentials: RequestCredentials | undefined;
     }[] = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, init = {}) => {
-        const u = String(url);
+    mockFetch(async (url, init) => {
         calls.push({
-            url: u,
+            url,
             method: init.method || 'GET',
             body: init.body,
             credentials: init.credentials,
         });
-        if (init.method === 'POST' && u.includes('chapterInfos')) {
+        if (init.method === 'POST' && url.includes('chapterInfos')) {
             return new Response(catalog);
         }
         if (init.method === 'POST') return new Response('{}');
         return new Response(readerHtml);
+    });
+    const win = {
+        location: { href: 'https://weread.qq.com/web/reader/abc', pathname: '/web/reader/abc' },
     };
-    try {
-        const win = {
-            location: { href: 'https://weread.qq.com/web/reader/abc', pathname: '/web/reader/abc' },
-        };
-        const ex = createEbookExport({
-            win,
-            chapterDelayMs: () => 0,
-            shardDelayMs: () => 0,
-            emptyRetryDelaysMs: [1, 1],
-        });
-        assert.equal(ex.viewState().disabled, false, 'the reader URL enables the export button');
-        ex.toggle();
-        await new Promise((resolve) => setTimeout(resolve, 30));
+    const ex = createEbookExport({
+        win,
+        chapterDelayMs: () => 0,
+        shardDelayMs: () => 0,
+        emptyRetryDelaysMs: [1, 1],
+    });
+    assert.equal(ex.viewState().disabled, false, 'the reader URL enables the export button');
+    ex.toggle();
+    await new Promise((resolve) => setTimeout(resolve, 30));
 
-        assert.deepEqual(
-            calls[0],
-            {
-                url: 'https://weread.qq.com/web/reader/abc',
-                method: 'GET',
-                body: undefined,
-                credentials: 'same-origin',
-            },
-            'the first request retrieves the page source',
-        );
-        assert.ok(calls.every((call) => call.credentials === 'same-origin'));
-        assert.equal(
-            JSON.parse(String(calls[1]?.body)).bookIds[0],
-            '43208843',
-            'the book ID comes from the page source',
-        );
-        assert.ok(
-            ex.viewState().message.includes('e_0'),
-            'the export stops on an empty shard: ' + ex.viewState().message,
-        );
-    } finally {
-        globalThis.fetch = originalFetch;
-    }
+    assert.deepEqual(
+        calls[0],
+        {
+            url: 'https://weread.qq.com/web/reader/abc',
+            method: 'GET',
+            body: undefined,
+            credentials: 'same-origin',
+        },
+        'the first request retrieves the page source',
+    );
+    assert.ok(calls.every((call) => call.credentials === 'same-origin'));
+    const catalogBody = calls[1]?.body;
+    assert.ok(typeof catalogBody === 'string');
+    assert.equal(
+        JSON.parse(catalogBody).bookIds[0],
+        '43208843',
+        'the book ID comes from the page source',
+    );
+    assert.ok(
+        ex.viewState().message.includes('e_0'),
+        'the export stops on an empty shard: ' + ex.viewState().message,
+    );
 });
 
 test('createEbookExport renews and retries empty shards and explains how to recover', async () => {
@@ -585,92 +586,81 @@ test('createEbookExport renews and retries empty shards and explains how to reco
         ],
     });
     const calls: string[] = [];
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, init = {}) => {
-        const u = String(url);
-        if (init.method === 'POST' && u.includes('renewal')) {
+    mockFetch(async (url, init) => {
+        if (init.method === 'POST' && url.includes('renewal')) {
             calls.push('renewal');
             return new Response('{"succ":1}');
         }
-        if (init.method === 'POST' && u.includes('e_0')) {
+        if (init.method === 'POST' && url.includes('e_0')) {
             calls.push('e_0');
             return new Response('{}');
         }
-        if (init.method === 'POST' && u.includes('chapterInfos')) {
+        if (init.method === 'POST' && url.includes('chapterInfos')) {
             calls.push('catalog');
             return new Response(catalog);
         }
         calls.push('other');
         return new Response(readerHtml);
-    };
-    try {
-        const ex = createEbookExport({
-            win: {
-                location: {
-                    href: 'https://weread.qq.com/web/reader/abc',
-                    pathname: '/web/reader/abc',
-                },
+    });
+    const ex = createEbookExport({
+        win: {
+            location: {
+                href: 'https://weread.qq.com/web/reader/abc',
+                pathname: '/web/reader/abc',
             },
-            chapterDelayMs: () => 0,
-            shardDelayMs: () => 0,
-            resourceDelayMs: () => 0,
-            emptyRetryDelaysMs: [1, 1],
-        });
-        ex.toggle();
-        await new Promise((resolve) => setTimeout(resolve, 60));
+        },
+        chapterDelayMs: () => 0,
+        shardDelayMs: () => 0,
+        resourceDelayMs: () => 0,
+        emptyRetryDelaysMs: [1, 1],
+    });
+    ex.toggle();
+    await new Promise((resolve) => setTimeout(resolve, 60));
 
-        assert.equal(calls.filter((c) => c === 'e_0').length, 3, 'e_0 is requested three times');
-        assert.equal(
-            calls.filter((c) => c === 'renewal').length,
-            2,
-            'the session is renewed before each retry',
-        );
-        assert.ok(
-            ex
-                .viewState()
-                .message.includes(
-                    'Your session may have expired or WeRead may be limiting requests',
-                ),
-            'the error explains how to recover: ' + ex.viewState().message,
-        );
-    } finally {
-        globalThis.fetch = originalFetch;
-    }
+    assert.equal(calls.filter((c) => c === 'e_0').length, 3, 'e_0 is requested three times');
+    assert.equal(
+        calls.filter((c) => c === 'renewal').length,
+        2,
+        'the session is renewed before each retry',
+    );
+    assert.ok(
+        ex
+            .viewState()
+            .message.includes(
+                'Your session may have expired or WeRead may be limiting requests',
+            ),
+        'the error explains how to recover: ' + ex.viewState().message,
+    );
 });
 
 test('createEbookExport reports non-JSON chapterInfos responses', async () => {
     const readerHtml =
         '<script>window.__INITIAL_STATE__ =' +
         ' {"reader":{"bookInfo":{"bookId":"43208843","title":"Test Book"},"psvts":"ps"}};(function(){});</script>';
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, init = {}) => {
-        if (init.method === 'POST' && String(url).includes('chapterInfos')) {
+    mockFetch(async (url, init) => {
+        if (init.method === 'POST' && url.includes('chapterInfos')) {
             return new Response('<html>Blocked by gateway</html>');
         }
         return new Response(readerHtml);
-    };
-    try {
-        const ex = createEbookExport({
-            win: {
-                location: {
-                    href: 'https://weread.qq.com/web/reader/abc',
-                    pathname: '/web/reader/abc',
-                },
+    });
+    const ex = createEbookExport({
+        win: {
+            location: {
+                href: 'https://weread.qq.com/web/reader/abc',
+                pathname: '/web/reader/abc',
             },
-            chapterDelayMs: () => 0,
-            shardDelayMs: () => 0,
-            emptyRetryDelaysMs: [1, 1],
-        });
-        ex.toggle();
-        await new Promise((resolve) => setTimeout(resolve, 30));
-        assert.ok(
-            ex.viewState().message.includes('Could not parse the chapterInfos response'),
-            'error message: ' + ex.viewState().message,
-        );
-        assert.doesNotMatch(ex.viewState().message, /Blocked by gateway/);
-    } finally {
-        globalThis.fetch = originalFetch;
-    }
+        },
+        chapterDelayMs: () => 0,
+        shardDelayMs: () => 0,
+        emptyRetryDelaysMs: [1, 1],
+    });
+    ex.toggle();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.ok(
+        ex.viewState().message.includes('Could not parse the chapterInfos response'),
+        'error message: ' + ex.viewState().message,
+    );
+    assert.doesNotMatch(ex.viewState().message, /Blocked by gateway/);
 });
 
 // Filenames
@@ -683,8 +673,7 @@ test('sanitizeFilename removes invalid filename characters', () => {
 
 test(
     'cancelling during shard backoff finishes without renewing the session',
-    { timeout: 1500 },
-    async (t) => {
+    async () => {
         const readerHtml =
             '<script>window.__INITIAL_STATE__ = ' +
             '{"reader":{"bookInfo":{"bookId":"42","title":"Test Book"},"psvts":"ps-token"}};(function(){});</script>';
@@ -699,7 +688,7 @@ test(
         const calls: string[] = [];
         const firstShard = Promise.withResolvers<void>();
         const finished = Promise.withResolvers<void>();
-        t.mock.method(globalThis, 'fetch', async (url: string) => {
+        mockFetch(async (url: string) => {
             calls.push(url);
             if (url.endsWith('/e_0')) {
                 firstShard.resolve();
@@ -729,13 +718,13 @@ test(
         assert.equal(calls.length, 3);
         assert.ok(calls.at(-1)?.endsWith('/e_0'));
     },
+    1500,
 );
 
 for (const step of ['reader request', 'chapter response body']) {
     test(
         'timeouts abort the ' + step + ' and leave the download available',
-        { timeout: 1500 },
-        async (t) => {
+        async () => {
             const readerURL = 'https://weread.qq.com/web/reader/42';
             const readerHtml =
                 '<script>window.__INITIAL_STATE__ = ' +
@@ -755,30 +744,27 @@ for (const step of ['reader request', 'chapter response body']) {
             const pendingSignals: AbortSignal[] = [];
             function waitForAbort(signal: AbortSignal) {
                 pendingSignals.push(signal);
-                return new Promise((_, reject) => {
+                return new Promise<never>((_, reject) => {
                     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
                 });
             }
-            t.mock.method(
-                globalThis,
-                'fetch',
-                async (url: string, { signal }: { signal: AbortSignal }) => {
-                    if (url === readerURL) {
-                        if (step === 'reader request') return waitForAbort(signal);
-                        return new Response(readerHtml);
-                    }
-                    if (url.endsWith('/chapterInfos')) return new Response(catalog);
-                    assert.ok(url.endsWith('/e_0'));
-                    pendingSignals.push(signal);
-                    return new Response(
-                        new ReadableStream({
-                            start(controller) {
-                                controller.enqueue(new TextEncoder().encode('first chunk'));
-                            },
-                        }),
-                    );
-                },
-            );
+            mockFetch(async (url, { signal }) => {
+                assert.ok(signal);
+                if (url === readerURL) {
+                    if (step === 'reader request') return waitForAbort(signal);
+                    return new Response(readerHtml);
+                }
+                if (url.endsWith('/chapterInfos')) return new Response(catalog);
+                assert.ok(url.endsWith('/e_0'));
+                pendingSignals.push(signal);
+                return new Response(
+                    new ReadableStream({
+                        start(controller) {
+                            controller.enqueue(new TextEncoder().encode('first chunk'));
+                        },
+                    }),
+                );
+            });
 
             const exporter = createEbookExport({
                 win: { location: { href: readerURL, pathname: '/web/reader/42' } },
@@ -797,6 +783,7 @@ for (const step of ['reader request', 'chapter response body']) {
             assert.equal(result.total, step === 'reader request' ? 0 : 1);
             assert.match(result.message, /did not respond in time.*Retry download/);
         },
+        1500,
     );
 }
 
@@ -844,14 +831,10 @@ test('ZIP cancels while compressing a large entry', async () => {
     await assert.rejects(archive, { name: 'AbortError' });
 });
 
-test('access errors distinguish signing in from book permission without exposing response details', async (t) => {
+test('access errors distinguish signing in from book permission without exposing response details', async () => {
     const exporter = createWeReadClient(new AbortController().signal, 1000, [], () => 0);
     let status = 401;
-    t.mock.method(
-        globalThis,
-        'fetch',
-        async () => new Response('private response text', { status }),
-    );
+    mockFetch(async () => new Response('private response text', { status }));
     await assert.rejects(
         exporter.reader('https://weread.qq.com/web/reader/sample'),
         (error: unknown) =>
@@ -869,13 +852,13 @@ test('access errors distinguish signing in from book permission without exposing
     );
 });
 
-test('stylesheet requests distinguish empty styles, retrieval failures, bad checksums and cancellation', async (t) => {
+test('stylesheet requests distinguish empty styles, retrieval failures, bad checksums and cancellation', async () => {
     const controller = new AbortController();
     const client = createWeReadClient(controller.signal, 1000, [], () => 0);
     const book = { bookId: '42', title: 'Test', author: '', psvts: '1' };
     const chapter = { chapterUid: 1 };
     let response = new Response('');
-    t.mock.method(globalThis, 'fetch', async () => response);
+    mockFetch(async () => response);
     assert.deepEqual(await client.css(book, chapter), { status: 'ok', css: '' });
     response = new Response('private response', { status: 500 });
     assert.deepEqual(await client.css(book, chapter), { status: 'request' });
@@ -887,16 +870,12 @@ test('stylesheet requests distinguish empty styles, retrieval failures, bad chec
     await assert.rejects(client.css(book, chapter), { name: 'AbortError' });
 });
 
-test('explicit server throttling stops requests and preserves Retry-After', async (t) => {
-    const originalFetch = globalThis.fetch;
-    t.after(() => {
-        globalThis.fetch = originalFetch;
-    });
+test('explicit server throttling stops requests and preserves Retry-After', async () => {
     let calls = 0;
-    globalThis.fetch = async () => {
+    mockFetch(async () => {
         calls++;
         return new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
-    };
+    });
     const client = createWeReadClient(new AbortController().signal, 1000, [1, 1], () => 0);
     const book = { bookId: '1', title: 'Fixture', author: '', psvts: 'fixture' };
     const chapter = { chapterUid: 1 };
@@ -906,9 +885,9 @@ test('explicit server throttling stops requests and preserves Retry-After', asyn
     assert.equal(calls, 2);
 });
 
-test('a throttled renewal does not resend the chapter request', async (t) => {
+test('a throttled renewal does not resend the chapter request', async () => {
     const calls: string[] = [];
-    t.mock.method(globalThis, 'fetch', async (url: string) => {
+    mockFetch(async (url: string) => {
         calls.push(url);
         return url.includes('renewal')
             ? new Response(null, { status: 429, headers: { 'Retry-After': '60' } })

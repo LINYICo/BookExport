@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { once } from 'node:events';
+import { mkdtempDisposable } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { build } from 'rolldown';
+import { rolldown } from 'rolldown';
 import { safariTarget } from '../rolldown.config.ts';
 
 async function command<T>(path: string, method = 'POST', body?: object) {
@@ -22,34 +20,50 @@ async function command<T>(path: string, method = 'POST', body?: object) {
 
 await using workspace = await mkdtempDisposable(join(tmpdir(), 'bookexport-safari-'));
 const bundle = join(workspace.path, 'fixture.js');
-await build({
+const fixture = await rolldown({
     input: 'tests/fixtures/safari.ts',
     platform: 'browser',
     transform: { target: safariTarget },
     moduleTypes: { '.css': 'text' },
-    output: { file: bundle, format: 'es' },
 });
-const code = await readFile(bundle);
-const server = createServer((request, response) => {
-    if (request.url === '/fixture.js') {
-        response.setHeader('Content-Type', 'text/javascript');
-        response.end(code);
-    } else {
-        response.setHeader('Content-Type', 'text/html');
-        response.end('<!doctype html><title>BookExport Safari Fixture</title>');
-    }
+try {
+    await fixture.write({ file: bundle, format: 'es' });
+} finally {
+    await fixture.close();
+}
+const code = Bun.file(bundle, { type: 'text/javascript' });
+const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request) {
+        const path = new URL(request.url).pathname;
+        if (path === '/fixture.js') return new Response(code);
+        if (path === '/') {
+            return new Response('<!doctype html><title>BookExport Safari Fixture</title>', {
+                headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            });
+        }
+        return new Response(null, { status: 404 });
+    },
 });
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
-const address = server.address();
-assert.ok(address && typeof address === 'object');
+const fixtureURL = new URL('/', server.url).href;
+
+async function validateOutput(output: unknown) {
+    assert.ok(
+        output && typeof output === 'object' && 'data' in output && typeof output.data === 'string',
+    );
+    const epub = join(workspace.path, 'fixture.epub');
+    await Bun.write(epub, Uint8Array.fromBase64(output.data));
+    execFileSync('epubcheck', ['--failonwarnings', epub], { stdio: 'inherit' });
+}
+
 let session = '';
 try {
     const result = await command<{ sessionId: string }>('/session', 'POST', {
         capabilities: { alwaysMatch: { browserName: 'safari' } },
     });
     session = '/session/' + result.sessionId;
-    await command(session + '/url', 'POST', { url: 'http://127.0.0.1:' + address.port });
+    await command(session + '/url', 'POST', { url: fixtureURL });
     await command(session + '/timeouts', 'POST', { script: 30000 });
     const output = await command<{ data?: string; error?: string }>(
         session + '/execute/async',
@@ -60,14 +74,12 @@ try {
         },
     );
     assert.ok(output.data, output.error);
-    const epub = join(workspace.path, 'fixture.epub');
-    await writeFile(epub, Uint8Array.fromBase64(output.data));
-    execFileSync('epubcheck', ['--failonwarnings', epub], { stdio: 'inherit' });
+    await validateOutput(output);
     console.log('Safari WebKit download panel and EPUB fixtures passed.');
 } finally {
     try {
         if (session) await command(session, 'DELETE');
     } finally {
-        server.close();
+        await server.stop(true);
     }
 }

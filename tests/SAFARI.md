@@ -1,6 +1,6 @@
 # Safari acceptance
 
-Use the latest stable Safari on macOS 27 or later. Run `pnpm check` before browser testing. Record the macOS and Safari versions, EPUBCheck results, elapsed times for the export scenarios, and any failures.
+Use the latest stable Safari on macOS 27 or later. Run `bun run check` before browser testing. Record the macOS and Safari versions, EPUBCheck results, elapsed times for the export scenarios, and any failures.
 
 ## WebKit smoke test
 
@@ -16,7 +16,7 @@ Safari WebDriver exercises the download panel and EPUB code with a local fixture
 3. Run the smoke test from the repository root in another terminal. Install EPUBCheck through Homebrew before running it.
 
     ```sh
-    pnpm test:safari
+    bun run test:safari
     ```
 
 4. Confirm the fixture passes EPUBCheck with warnings treated as failures, then stop the driver.
@@ -25,7 +25,7 @@ If SafariDriver times out while creating a session, finish any active exports, q
 
 ## Temporary extension
 
-Build with `pnpm build` and [load the generated extension](../README.md#installation) in Safari. Sign in to WeRead and use books you have permission to export.
+Build with `bun run build` and [load the generated extension](../README.md#installation) in Safari. Sign in to WeRead and use books you have permission to export.
 
 - Open an eligible reader tab and a tab outside WeRead. Confirm the toolbar opens the panel on WeRead, **Download EPUB** is available on eligible reader pages, and the granted permissions suffice for chapter and resource downloads.
 - Check light and dark appearance, narrow windows, and page zoom. Test keyboard navigation, focus indicators, Escape, the close button, outside clicks, and reader shortcuts.
