@@ -12,7 +12,6 @@ function check(condition: unknown, message: string) {
 }
 
 function testDownloadPanel() {
-    // Inspect the closed shadow root without exposing a production test API.
     const attachShadow = Object.getOwnPropertyDescriptor(Element.prototype, 'attachShadow');
     if (!attachShadow || typeof attachShadow.value !== 'function')
         throw new Error('Missing attachShadow method');

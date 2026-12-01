@@ -127,7 +127,6 @@ export async function downloadResource(
             redirect: 'manual',
             signal: abort,
         });
-        // Manual redirects are opaque. Never follow them, even when the eventual host might be allowed.
         if (
             response.type === 'opaqueredirect' ||
             response.redirected ||

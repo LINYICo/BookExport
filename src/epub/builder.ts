@@ -34,7 +34,6 @@ function chapterTree(chapters: EpubChapter[]) {
         const depth = ancestors.findLastIndex((node) => node.index === chapter.parent);
         ancestors.length = depth + 1;
         let siblings = ancestors.at(-1)?.children ?? roots;
-        // Group headings remain in the EPUB 3 navigation without pointing at imaginary content.
         for (const { id, title } of chapter.sections?.slice(0, 64 - ancestors.length) ?? []) {
             let section = siblings.at(-1);
             if (section?.section !== id) {
@@ -66,7 +65,6 @@ function chapterTree(chapters: EpubChapter[]) {
     return nav(roots);
 }
 
-// A missing style may reuse a single known book-wide style. Otherwise use neutral CSS.
 export function completeChapterStyles(
     indices: Map<string, number>,
     chapterStyles: (number | undefined)[],

@@ -105,7 +105,6 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         localView.setUint32(22, entry.data.length, true);
         localView.setUint16(26, nameBytes.length, true);
         local.set(nameBytes, 30);
-        // Freeze large entries individually so archive assembly cannot copy all of them at once.
         if (fileData.byteLength > checksumChunk) {
             chunks.push(local, new Blob([fileData]));
             await yieldTask(signal);

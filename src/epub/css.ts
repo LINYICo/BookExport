@@ -10,7 +10,6 @@ export function rewriteCss(
 ) {
     if (!css.trim()) return '';
     const urlTokens = /url\("((?:[^"\\]|\\.)*)"\)/gi;
-    // CSSOM normalizes straightforward candidates to quoted strings or url().
     const imageSets =
         /\bimage-set\(((?:(?:url|type)\("(?:[^"\\]|\\.)*"\)|"(?:[^"\\]|\\.)*"|[^()'"])+)\)/gi;
     const candidates = /(?:(?:url|type)\("(?:[^"\\]|\\.)*"\)|"(?:[^"\\]|\\.)*"|[^,])+/gi;
@@ -30,7 +29,6 @@ export function rewriteCss(
             const raw = original
                 .replace(urlTokens, '')
                 .replace(/\btype\("(?:[^"\\]|\\.)*"\)/gi, '');
-            // Unresolved variables and custom properties can contain unparsed URL tokens.
             if (
                 (property.startsWith('--') &&
                     /["'\\]|\b(?:url|image|image-set|src)\s*\(/i.test(original)) ||
@@ -42,7 +40,6 @@ export function rewriteCss(
                 style.removeProperty(property);
                 continue;
             }
-            // Leave ordinary declarations in place instead of removing and re-parsing them.
             if (original === current && original === raw) continue;
             const layered = property === 'background-image' || property === 'mask-image';
             const fontSources = font && property === 'src';
@@ -50,7 +47,6 @@ export function rewriteCss(
             const external = [...direct.matchAll(urlTokens)].filter(
                 ([, target]) => !target?.startsWith('#'),
             );
-            // Keep local SVG fragment references and skip composite functions we cannot safely repair.
             const ambiguous = external.length && /\b(?:image-set|cross-fade)\s*\(/i.test(direct);
             if (ambiguous || (external.length > 1 && !layered && !fontSources)) {
                 resolve('');
@@ -105,7 +101,6 @@ export function rewriteCss(
         declarations(style);
         return style.cssText;
     }
-    // Constructable stylesheets discard imports without exposing them through CSSOM.
     const tokens =
         /\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|@import(?=[^a-z0-9_-]|$)/gi;
     for (const [token] of css.matchAll(tokens)) {

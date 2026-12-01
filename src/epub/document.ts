@@ -13,8 +13,6 @@ export function parseChapter(
     const inert = template.content.ownerDocument;
     const docBody = inert.createElement('body');
 
-    // WeRead uses an external XHTML 1.1 doctype and XML-only syntax in these chapters.
-    // Remove a plain external declaration before parsing, without resolving it or its entities.
     const externalDoctype =
         /^(\s*(?:(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->)\s*)*)<!DOCTYPE\s+html\s+(?:PUBLIC\s+(?:"[^"]*"|'[^']*')\s+|SYSTEM\s+)(?:"[^"]*"|'[^']*')\s*>/i;
     const xmlSource = clean.replace(externalDoctype, '$1');
@@ -30,11 +28,9 @@ export function parseChapter(
         root = xml.documentElement;
         body = xmlBody;
     } else {
-        // An HTML-context fragment preserves the head and body on an inert template document.
         root = inert.createElement('html');
         root.innerHTML = xmlSource;
         body = root.querySelector('body');
-        // The fragment algorithm ignores the outer html tag. Read its attributes separately.
         const opening = clean.match(
             /^\s*(?:(?:<!--[\s\S]*?-->|<!doctype[^>]*>|<\?[\s\S]*?\?>)\s*)*<html(?=[\s>])((?:[^>"']|"[^"]*"|'[^']*')*)>/i,
         )?.[1];
@@ -198,7 +194,6 @@ export function chapterResources(
                     name,
                 );
             if (!escapedPresentation && !/url\s*\(/i.test(value)) continue;
-            // Presentation attributes can reference symbols in the same chapter.
             if (/^url\(\s*['"]?#[\w:.-]+['"]?\s*\)$/i.test(value.trim())) continue;
             element.removeAttribute(name);
             resolve('');

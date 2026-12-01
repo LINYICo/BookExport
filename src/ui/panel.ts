@@ -119,7 +119,6 @@ export function createDownloadPanel(onDownload: () => void) {
         if (!isOpen()) dialog.showPopover();
     };
 
-    // Keep reader shortcuts and click handlers from reacting to panel interactions.
     dialog.addEventListener('click', (event) => event.stopPropagation());
     dialog.addEventListener('keydown', (event) => event.stopPropagation());
     closeButton.addEventListener('click', close);

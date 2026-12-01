@@ -54,7 +54,6 @@ if (process.argv.includes('--watch')) {
         else if (basename(name) !== '.DS_Store' && (name === 'icons' || name.startsWith('icons/')))
             scheduleSync(syncIcons);
     });
-    // Watch the directory so atomic replacements of package.json are also detected.
     watchFiles('.', (_, name) => {
         if (!name || name === 'package.json') scheduleSync(syncManifest);
         if (!name || name === 'LICENSE') scheduleSync(syncLicense);

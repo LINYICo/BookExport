@@ -1,7 +1,3 @@
-// Protocol reference: finlater/weread.koplugin. Preserve the tested wire format.
-// MD5 (RFC 1321)
-// The API uses MD5 for integrity checks and b/c encoding. Web Crypto does not provide it.
-
 const MD5_SHIFT = [
     7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
     14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21,
@@ -73,8 +69,6 @@ export function md5Hex(input: string | Uint8Array) {
     return md5Digest(typeof input === 'string' ? new TextEncoder().encode(input) : input).toHex();
 }
 
-// b/c encoding
-// Encode a book ID, chapter UID, or timestamp using the reader URL hash format.
 
 export function wereadE(value: string | number) {
     const s = String(value);
@@ -104,7 +98,6 @@ export function wereadE(value: string | number) {
     return result;
 }
 
-// Request signing
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -115,7 +108,6 @@ function jsString(value: QueryValue) {
     return String(value);
 }
 
-// Match Python's urllib.parse.quote(safe='') by also escaping !'()*.
 function quoteParam(value: QueryValue) {
     return encodeURIComponent(jsString(value)).replace(
         /[!'()*]/g,
@@ -143,7 +135,6 @@ export function wereadSign(query: string) {
     return (a + b).toString(16);
 }
 
-// Inject time in milliseconds and a random number in [0, 1) for deterministic requests.
 export function buildContentParams({
     bookId,
     chapterUid,
@@ -181,8 +172,6 @@ export function buildContentParams({
     return { ...params, s: wereadSign(sortedQuery(params)) };
 }
 
-// Response validation and decoding
-// Each shard has a 32-character uppercase MD5 prefix. Undo the swaps before decoding base64url.
 
 export function checkedBody(responseText: string) {
     if (responseText.length <= 32) return '';
@@ -203,7 +192,6 @@ export function swapPositions(encoded: string) {
     const n = Math.min(4, Math.floor((length + 9) / 10));
     let tmp = '';
     for (let i = length - 1; i >= length - n; i--) {
-        // The reference implementation interprets the binary digits in base four.
         tmp += parseInt(encoded.charCodeAt(i).toString(2), 4);
     }
 
@@ -221,7 +209,6 @@ export function swapPositions(encoded: string) {
 
 function reverseSwaps(encoded: string, positions: number[]) {
     if (!positions.length) return encoded;
-    // Only the swapped code units need storage, even for a large chapter.
     const changed = new Map<number, string>();
     for (let i = positions.length - 1; i >= 0; i -= 2) {
         for (const k of [1, 0]) {
@@ -247,7 +234,6 @@ export function decodePayload(encodedPayload: string) {
     if (!encodedPayload) return '';
     const payload = encodedPayload.slice(1);
     const reordered = reverseSwaps(payload, swapPositions(payload));
-    // Match the original decoder after reordering, including standard Base64 and separators.
     const clean = reordered
         .replace(/\+/g, '-')
         .replace(/\//g, '_')

@@ -1,4 +1,3 @@
-// The Safari Web Extension API surface used by BookExport.
 interface ExtensionEvent<Args extends unknown[]> {
     addListener(listener: (...args: Args) => void): void;
     removeListener(listener: (...args: Args) => void): void;
