@@ -33,7 +33,8 @@ function archiveInWorker(
                 entries.return?.();
             } catch {}
             if (signal?.aborted) reject(signal.reason);
-            else if (bytes && !stopping) resolve(new Blob([bytes], { type: 'application/epub+zip' }));
+            else if (bytes && !stopping)
+                resolve(new Blob([bytes], { type: 'application/epub+zip' }));
             else reject(failure ?? error ?? new Error('Archive worker failed.'));
         }
 
