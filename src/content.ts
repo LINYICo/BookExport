@@ -1,3 +1,4 @@
+import { createArchiveBuilder } from './epub/worker-client.ts';
 import { createEbookExport } from './export.ts';
 import { createResourceFetcher } from './safari/messaging.ts';
 import { transferOverhead } from './safari/transfer.ts';
@@ -40,6 +41,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
             const task = createEbookExport({
                 win: window,
                 fetchAsset: createResourceFetcher(),
+                archiveBuilder: createArchiveBuilder(browser.runtime.getURL('archive-worker.js')),
                 resourceTransferOverhead: transferOverhead,
                 onStateChange: () => {
                     if (exporter === task) publish();

@@ -63,7 +63,7 @@ flowchart TD
     EPUB --> Downloads["Safari Downloads"]
 ```
 
-The export coordinator overlaps resource downloads with chapter retrieval. It deduplicates resources within a memory budget and reuses the message fallback if the port fails before responding. Both background transports share a transfer budget. Resource requests omit credentials and reject redirects.
+The export coordinator overlaps resource downloads with chapter retrieval. It deduplicates resources within a memory budget and reuses the message fallback if the port fails before responding. Both background transports share a transfer budget. Packaging attempts to stream ZIP entries through an extension-origin dedicated worker into OPFS, with the existing Blob writer as a fallback if the worker or storage fails. The final archive is read once before temporary storage is removed. Safari extension-origin worker support requires browser acceptance. Resource requests omit credentials and reject redirects.
 
 ## Project structure
 
@@ -72,6 +72,7 @@ The export coordinator overlaps resource downloads with chapter retrieval. It de
 ├── public/             Manifest and icons
 ├── scripts/            Development and release tools
 ├── src/
+│   ├── archive-worker.ts  OPFS archive worker
 │   ├── background.ts   Toolbar and authorized resource requests
 │   ├── content.ts      Reader and panel lifecycle
 │   ├── export.ts       Export interface
