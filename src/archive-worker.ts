@@ -1,7 +1,7 @@
 import { writeOpfsArchive } from './epub/opfs.ts';
 import {
     isExtensionOrigin,
-    type ArchiveRequest,
+    readArchiveRequest,
     type ArchiveResponse,
 } from './epub/worker-protocol.ts';
 import type { ZipEntry } from './epub/zip.ts';
@@ -10,7 +10,7 @@ interface ArchiveScope {
     location: Location;
     navigator: Navigator;
     postMessage(message: ArchiveResponse, transfer?: Transferable[]): void;
-    onmessage: ((event: MessageEvent<ArchiveRequest>) => void) | null;
+    onmessage: ((event: MessageEvent<unknown>) => void) | null;
 }
 
 const scope = globalThis as unknown as ArchiveScope;
@@ -44,8 +44,9 @@ async function run(now: number) {
     }
 }
 
-scope.onmessage = ({ data }) => {
-    if (data.kind === 'cancel') {
+scope.onmessage = ({ data: message }) => {
+    const data = readArchiveRequest(message);
+    if (!data || data.kind === 'cancel') {
         controller.abort();
         pending?.resolve(undefined);
     } else if (data.kind === 'start' && !started) {

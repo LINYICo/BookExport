@@ -4,6 +4,15 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ## Unreleased
 
+### Optimizations
+
+- Stop ZIP compression when its output cannot be smaller than the original entry.
+
+### Fixes
+
+- Validate archive worker messages, reject premature completion, and honor cancellation between ZIP writes.
+- Avoid creating OPFS files for cancelled exports and attempt cleanup without replacing the original export result.
+
 ## 0.5.0 - 2026-12-03
 
 **Compatibility change.** BookExport now requires macOS 27 or later and Safari 27 or later. Install the Safari extension using the [installation instructions](https://github.com/LINYICo/BookExport/blob/main/README.md#installation).

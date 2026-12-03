@@ -1,6 +1,6 @@
 # Safari acceptance
 
-Run `bun run check` before browser testing. CI validates fixtures, types, formatting, EPUB files, and extension packaging; it does not exercise an installed extension or signed-in WeRead session.
+Run `bun run check` before browser testing. CI validates fixtures, simulated worker and OPFS behavior, types, formatting, EPUB files, and extension packaging; it does not exercise an installed extension or signed-in WeRead session.
 
 ## Reference fixtures
 

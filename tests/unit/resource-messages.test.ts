@@ -3,7 +3,8 @@ import { test } from 'bun:test';
 import { imageSource } from '../../src/resource.ts';
 import { authorizedFetch, isReaderSender } from '../../src/safari/authorization.ts';
 import { createResourceMessages, fetchResourceByMessage } from '../../src/safari/messages.ts';
-import { chunkSize } from '../../src/safari/transfer.ts';
+import { createTransferBudget } from '../../src/safari/budget.ts';
+import { chunkSize, transferOverhead } from '../../src/safari/transfer.ts';
 
 const url = 'https://res.weread.qq.com/wrepub/image?token=fixture';
 
@@ -159,4 +160,25 @@ test('request reply rejects malformed chunks and releases the server session', a
         new AbortController().signal,
     );
     assert.deepEqual(result, { status: 'unavailable' });
+});
+
+test('cancelled message transfers retain shared reservations until the fetch settles', async () => {
+    const budget = createTransferBudget(transferOverhead + 200, 1);
+    const settled = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const handle = createResourceMessages(async () => {
+        started.resolve();
+        await settled.promise;
+        return { status: 'cancelled' };
+    }, budget);
+    const id = crypto.randomUUID();
+    const task = handle({ action: 'start', id, url, limit: 100 }, 'reader');
+    await started.promise;
+    await handle({ action: 'cancel', id }, 'reader');
+    assert.equal(budget.reserve(100), undefined);
+    settled.resolve();
+    await task;
+    const release = budget.reserve(100);
+    assert.ok(release);
+    release();
 });

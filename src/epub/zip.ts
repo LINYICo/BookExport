@@ -1,4 +1,4 @@
-import { yieldTask } from '../io.ts';
+import { ByteLimitError, readBounded, yieldTask } from '../io.ts';
 
 const CRC_TABLE = (() => {
     const table = new Uint32Array(256);
@@ -40,6 +40,8 @@ export async function writeZip(
 ) {
     if (Array.isArray(entries) && entries.length >= 0xffff)
         throw new Error('Too many files for a standard ZIP archive.');
+    const abort = signal ?? new AbortController().signal;
+    abort.throwIfAborted();
     const encoder = new TextEncoder();
     const date = new Date(now);
     if (Number.isNaN(date.getTime())) throw new Error('Invalid ZIP date.');
@@ -83,10 +85,12 @@ export async function writeZip(
                 new CompressionStream('deflate-raw'),
                 signal ? { signal } : {},
             );
-            const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
-            if (compressed.length < fileData.length) {
+            try {
+                fileData = await readBounded(new Response(stream), data.length - 1, abort);
                 method = 8;
-                fileData = compressed;
+            } catch (error) {
+                abort.throwIfAborted();
+                if (!(error instanceof ByteLimitError)) throw error;
             }
         }
 
@@ -110,7 +114,9 @@ export async function writeZip(
         localView.setUint16(26, nameBytes.length, true);
         local.set(nameBytes, 30);
         await write(local);
+        abort.throwIfAborted();
         await write(fileData);
+        abort.throwIfAborted();
         if (fileData.byteLength > checksumChunk) await yieldTask(signal);
 
         const central = new Uint8Array(46 + nameBytes.length);
@@ -150,7 +156,9 @@ export async function writeZip(
         signal?.throwIfAborted();
         await write(central);
     }
+    abort.throwIfAborted();
     await write(eocd);
+    abort.throwIfAborted();
 }
 
 export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?: AbortSignal) {

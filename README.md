@@ -59,7 +59,7 @@ flowchart TD
 
 The export pipeline overlaps resource downloads with chapter retrieval, deduplicates shared resources, and keeps chapter and resource staging within memory budgets. Both background messaging transports share a transfer budget.
 
-Packaging attempts to stream ZIP entries into extension-origin OPFS through a dedicated worker. If the worker or storage fails, the pipeline uses the in-memory Blob writer. The OPFS path reads the completed archive before removing its temporary file. Installed Safari acceptance remains necessary to verify this path.
+Packaging attempts to stream ZIP entries into extension-origin OPFS through a dedicated worker. Compression stops when its output cannot be smaller than the original entry. If the worker or storage fails, the pipeline uses the in-memory Blob writer. The OPFS path reads the completed archive before removing its temporary file. Installed Safari acceptance remains necessary to verify this path.
 
 ## Project structure
 

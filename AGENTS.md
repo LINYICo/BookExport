@@ -9,7 +9,7 @@ Follow [WRITING.md](WRITING.md). Write UI text, test names, documentation, and c
 - Follow the [component boundaries](README.md#project-structure). Preserve WeRead signed requests, [reference fixtures](tests/SAFARI.md#reference-fixtures), EPUB navigation, chapter links, styles, illustrations, and Open Container Format requirements.
 - Validate external data, sender identity, URL policy, website permissions, response sizes, and transfer boundaries. Omit credentials from resource requests and reject redirects.
 - Pass one cancellation signal through each export. Preserve request pacing, concurrency, shared transfer reservations, memory budgets, and rate-limit handling.
-- Use extension-origin OPFS only. Keep the Blob fallback until installed Safari acceptance confirms the worker path. Close workers and clean up temporary files. Avoid duplicate work and release unused data promptly.
+- Use extension-origin OPFS only. Keep the Blob fallback until installed Safari acceptance confirms the worker path. Validate worker messages and reject incomplete archive results. Close workers and attempt temporary file cleanup even when writes fail. Avoid duplicate work and release unused data promptly.
 
 ## Toolchain
 

@@ -62,6 +62,7 @@ export function wait(ms: number, signal: AbortSignal) {
         }, ms);
         function cancel() {
             clearTimeout(timer);
+            signal.removeEventListener('abort', cancel);
             reject(signal.reason);
         }
         signal.addEventListener('abort', cancel, { once: true });
