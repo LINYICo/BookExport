@@ -8,7 +8,7 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Improvements
 
-- Migrate the development toolchain to Bun, Rolldown, Oxfmt, Oxlint, and TypeScript, with tsrs for type-aware linting.
+- Migrate the development toolchain to Bun, Rolldown, Oxfmt, Oxlint, and TypeScript, with official TypeScript 7 and Go-based type-aware linting.
 - Separate export state from orchestration and attempt archive packaging through an extension-origin worker and OPFS.
 - Use a native Safari panel with accessible progress, cancellation, retry, and completion states.
 - Generate EPUB 3 navigation and use neutral styling when chapter styles cannot be inferred safely.
@@ -22,8 +22,8 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Fixes
 
-- Share background resource transfer reservations across both messaging transports.
-
+- Share background resource transfer reservations across both messaging transports and retain reservations until cancelled requests settle.
+- Reject late archive results after cancellation and skip a failed worker on subsequent exports in the same reader session.
 - Preserve original CDN image URLs and use approved deferred URLs for relative placeholders.
 - Fall back to bounded request/reply transfers when a resource port fails before responding.
 - Preserve chapter links, resource bases, and catalog references to EPUB filenames.

@@ -23,6 +23,7 @@ type Session = {
     timer: ReturnType<typeof setTimeout>;
     data?: Uint8Array<ArrayBuffer>;
     offset: number;
+    fetching: boolean;
 };
 
 export function createResourceMessages(
@@ -34,7 +35,7 @@ export function createResourceMessages(
     function close(id: string, session: Session) {
         if (sessions.get(id) !== session) return;
         sessions.delete(id);
-        session.release();
+        if (!session.fetching) session.release();
         clearTimeout(session.timer);
         session.controller.abort();
         delete session.data;
@@ -64,6 +65,7 @@ export function createResourceMessages(
                 controller,
                 timer: setTimeout(() => close(id, session), sessionTimeout),
                 offset: 0,
+                fetching: true,
             };
             sessions.set(id, session);
             try {
@@ -76,7 +78,11 @@ export function createResourceMessages(
             } catch {
                 return { status: 'unavailable' };
             } finally {
-                if (!session.data) close(id, session);
+                session.fetching = false;
+                if (!session.data) {
+                    close(id, session);
+                    session.release();
+                }
             }
         }
         if (!existing || existing.owner !== owner) return { status: 'policy' };

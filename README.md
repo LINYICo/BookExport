@@ -59,11 +59,15 @@ flowchart TD
     Export -->|Chapter and stylesheet requests| WeRead["WeRead"]
     Export <-->|Bounded resource messages| Background
     Background -->|Authorized HTTPS requests| CDN["Resource hosts"]
-    Export --> EPUB["EPUB preparation and packaging"]
-    EPUB --> Downloads["Safari Downloads"]
+    Export --> EPUB["EPUB preparation"]
+    EPUB --> Worker["Archive worker"]
+    Worker --> OPFS["Extension OPFS"]
+    OPFS --> Downloads["Safari Downloads"]
+    EPUB -->|Fallback| Blob["Memory archive"]
+    Blob --> Downloads
 ```
 
-The export coordinator overlaps resource downloads with chapter retrieval. It deduplicates resources within a memory budget and reuses the message fallback if the port fails before responding. Both background transports share a transfer budget. Packaging attempts to stream ZIP entries through an extension-origin dedicated worker into OPFS, with the existing Blob writer as a fallback if the worker or storage fails. The final archive is read once before temporary storage is removed. Safari extension-origin worker support requires browser acceptance. Resource requests omit credentials and reject redirects.
+The export coordinator overlaps resource downloads with chapter retrieval. It deduplicates resources within a memory budget and reuses the message fallback if the port fails before responding. Both background transports share a transfer budget. Packaging attempts to write ZIP entries into extension-origin OPFS through a dedicated worker. If the worker or storage fails, the export uses the Blob writer and subsequent exports in the same reader session skip the failed worker. Chapter and resource staging remains in memory. The worker reads the final archive before removing its temporary file. Installed Safari acceptance is required to confirm the worker path. Resource requests omit credentials and reject redirects.
 
 ## Project structure
 
@@ -96,6 +100,8 @@ brew install epubcheck jq
 bun install --no-save
 bun run check
 ```
+
+Official TypeScript 7 checks both TypeScript projects. Oxlint uses the Go-based tsgolint backend for type-aware linting.
 
 Use `bun run dev` for watch builds and reload the extension and reader tab after rebuilding. Use `bun run test:coverage` to inspect coverage.
 

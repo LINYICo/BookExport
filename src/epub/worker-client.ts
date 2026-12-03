@@ -9,13 +9,14 @@ export type ArchiveBuilder = (
 
 function archiveInWorker(
     worker: Worker,
-    entries: Iterable<ZipEntry>,
+    entries: Iterator<ZipEntry>,
     now: number,
     signal?: AbortSignal,
 ): Promise<Blob> {
     return new Promise((resolve, reject) => {
-        const iterator = entries[Symbol.iterator]();
         let settled = false;
+        let stopping = false;
+        let failure: unknown;
         let timer: ReturnType<typeof setTimeout>;
         const send = (message: ArchiveRequest) => worker.postMessage(message);
 
@@ -24,46 +25,59 @@ function archiveInWorker(
             settled = true;
             clearTimeout(timer);
             signal?.removeEventListener('abort', cancel);
+            worker.onmessage = null;
+            worker.onerror = null;
+            worker.onmessageerror = null;
             worker.terminate();
-            if (bytes) resolve(new Blob([bytes], { type: 'application/epub+zip' }));
-            else reject(error ?? new Error('Archive worker failed.'));
+            try {
+                entries.return?.();
+            } catch {}
+            if (signal?.aborted) reject(signal.reason);
+            else if (bytes && !stopping) resolve(new Blob([bytes], { type: 'application/epub+zip' }));
+            else reject(failure ?? error ?? new Error('Archive worker failed.'));
         }
 
-        function cancel() {
+        function stop(error: unknown) {
+            if (settled || stopping) return;
+            stopping = true;
+            failure = error;
             clearTimeout(timer);
             try {
                 send({ kind: 'cancel' });
-                timer = setTimeout(() => finish(signal?.reason), 5000);
-            } catch (error) {
+                timer = setTimeout(() => finish(error), 5000);
+            } catch {
                 finish(error);
             }
         }
 
-        function deadline() {
+        function cancel() {
+            stop(signal?.reason);
+        }
+
+        function deadline(ms: number) {
             clearTimeout(timer);
-            timer = setTimeout(cancel, 60000);
+            timer = setTimeout(() => stop(new Error('Archive worker timed out.')), ms);
         }
 
         worker.onerror = () => finish(new Error('Archive worker is unavailable.'));
-        worker.onmessageerror = () => cancel();
+        worker.onmessageerror = () => stop(new Error('Archive worker message is invalid.'));
         worker.onmessage = ({ data }: MessageEvent<ArchiveResponse>) => {
             if (settled) return;
-            if (signal?.aborted && data.kind === 'next') return;
-            if (data.kind === 'failed') finish(signal?.reason);
+            if (data.kind === 'failed') finish();
             else if (data.kind === 'done') finish(undefined, data.bytes);
-            else if (data.kind === 'next') {
-                deadline();
+            else if (data.kind === 'next' && !stopping) {
+                deadline(60000);
                 try {
-                    const next = iterator.next();
+                    const next = entries.next();
                     if (next.done) send({ kind: 'end' });
                     else send({ kind: 'entry', entry: next.value });
                 } catch (error) {
-                    cancel();
+                    stop(error);
                 }
             }
         };
         signal?.addEventListener('abort', cancel, { once: true });
-        timer = setTimeout(cancel, 5000);
+        deadline(5000);
         if (signal?.aborted) finish(signal.reason);
         else {
             try {
@@ -75,19 +89,20 @@ function archiveInWorker(
     });
 }
 
-export function createArchiveBuilder(workerURL: string): ArchiveBuilder {
+export function createArchiveBuilder(
+    workerURL: string,
+    createWorker: (url: string) => Worker = (url) => new Worker(url, { type: 'module' }),
+): ArchiveBuilder {
+    let workerAvailable = isExtensionOrigin(URL.parse(workerURL)?.protocol ?? '');
     return async (entries, now, signal) => {
         signal?.throwIfAborted();
-        if (isExtensionOrigin(new URL(workerURL).protocol)) {
+        if (workerAvailable) {
             try {
-                return await archiveInWorker(
-                    new Worker(workerURL, { type: 'module' }),
-                    entries(),
-                    now,
-                    signal,
-                );
+                const iterator = entries()[Symbol.iterator]();
+                return await archiveInWorker(createWorker(workerURL), iterator, now, signal);
             } catch {
                 signal?.throwIfAborted();
+                workerAvailable = false;
             }
         }
         return buildZip(entries(), now, signal);

@@ -25,3 +25,17 @@ test('archive worker refuses website storage and preserves the Blob writer', asy
         new Uint8Array(await expected.arrayBuffer()),
     );
 });
+
+test('archive builder disables a failed worker for the reader session', async () => {
+    let attempts = 0;
+    const builder = createArchiveBuilder('safari-web-extension://bookexport/archive-worker.js', () => {
+        attempts++;
+        throw new Error('Worker unavailable');
+    });
+    const entries = () => [
+        { name: 'mimetype', data: new TextEncoder().encode('application/epub+zip') },
+    ];
+    await builder(entries, Date.now());
+    await builder(entries, Date.now());
+    assert.equal(attempts, 1);
+});

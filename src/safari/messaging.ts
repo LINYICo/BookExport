@@ -33,6 +33,7 @@ export function serveResource(
 ) {
     const controller = new AbortController();
     let started = false;
+    let fetching = false;
     let release: (() => void) | undefined;
     let bytes: Uint8Array<ArrayBuffer> | undefined;
     let offset = 0;
@@ -45,8 +46,10 @@ export function serveResource(
         port.onDisconnect.removeListener(stop);
         controller.abort();
         bytes = undefined;
-        release?.();
-        release = undefined;
+        if (!fetching) {
+            release?.();
+            release = undefined;
+        }
     }
 
     function close() {
@@ -74,6 +77,7 @@ export function serveResource(
             post({ status: 'limit' });
             return;
         }
+        fetching = true;
         try {
             const response = await fetchAsset(request.url, request.limit, controller.signal);
             if (controller.signal.aborted) return;
@@ -86,6 +90,7 @@ export function serveResource(
         } catch {
             post({ status: 'unavailable' });
         } finally {
+            fetching = false;
             if (!bytes) {
                 release?.();
                 release = undefined;
