@@ -1,0 +1,67 @@
+name: Release
+
+on:
+    push:
+        branches: [main]
+        paths:
+            - CHANGELOG.md
+            - .github/workflows/release.yml
+
+permissions:
+    contents: read
+
+jobs:
+    publish:
+        if: ${{ startsWith(github.event.head_commit.message, 'release: v') }}
+        runs-on: xcode-27
+        timeout-minutes: 20
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@v7.0.1
+            - name: Install native development tools
+              env:
+                  HOMEBREW_NO_AUTO_UPDATE: '1'
+              run: brew install epubcheck jq
+            - uses: oven-sh/setup-bun@v2.2.0
+              with:
+                  bun-version: latest
+            - name: Build and validate release
+              run: |
+                  bun install --no-save
+                  bun run release
+            - name: Publish verified release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  RELEASE_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+              run: |
+                  set -euo pipefail
+                  version=$(jq -er '.version' package.json)
+                  tag="v$version"
+                  test "$RELEASE_COMMIT_MESSAGE" = "release: $tag"
+                  test "$(unzip -p BookExport.zip manifest.json | jq -er '.version')" = "$version"
+                  notes=$(mktemp)
+                  awk -v heading="## $version - " '
+                      index($0, heading) == 1 { found=1; next }
+                      found && /^## / { exit }
+                      found { print }
+                  ' CHANGELOG.md > "$notes"
+                  grep -q '^### ' "$notes"
+                  if gh release view "$tag" >/dev/null 2>&1; then
+                      echo "Release already exists: $tag" >&2
+                      exit 1
+                  fi
+                  if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+                      echo "Tag already exists: $tag" >&2
+                      exit 1
+                  else
+                      test "$?" -eq 2
+                  fi
+                  gh release create "$tag" BookExport.zip --draft --target "$GITHUB_SHA" --title "$tag" --notes-file "$notes"
+                  download=$(mktemp -d)
+                  gh release download "$tag" --pattern BookExport.zip --dir "$download"
+                  cmp BookExport.zip "$download/BookExport.zip"
+                  shasum -a 256 BookExport.zip
+                  gh release edit "$tag" --draft=false --latest
+                  test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')" = "$GITHUB_SHA"
+                  gh release view "$tag" --json tagName,name,isDraft,isPrerelease,url
