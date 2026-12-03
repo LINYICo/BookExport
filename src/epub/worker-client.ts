@@ -1,4 +1,4 @@
-import { isExtensionOrigin, type ArchiveRequest, type ArchiveResponse } from './worker-protocol.ts';
+import { isExtensionOrigin, readArchiveResponse, type ArchiveRequest } from './worker-protocol.ts';
 import { buildZip, type ZipEntry } from './zip.ts';
 
 export type ArchiveBuilder = (
@@ -16,6 +16,7 @@ function archiveInWorker(
     return new Promise((resolve, reject) => {
         let settled = false;
         let stopping = false;
+        let ended = false;
         let failure: unknown;
         let timer: ReturnType<typeof setTimeout>;
         const send = (message: ArchiveRequest) => worker.postMessage(message);
@@ -62,16 +63,26 @@ function archiveInWorker(
 
         worker.onerror = () => finish(new Error('Archive worker is unavailable.'));
         worker.onmessageerror = () => stop(new Error('Archive worker message is invalid.'));
-        worker.onmessage = ({ data }: MessageEvent<ArchiveResponse>) => {
+        worker.onmessage = ({ data: message }: MessageEvent<unknown>) => {
             if (settled) return;
-            if (data.kind === 'failed') finish();
-            else if (data.kind === 'done') finish(undefined, data.bytes);
-            else if (data.kind === 'next' && !stopping) {
+            const data = readArchiveResponse(message);
+            if (!data) stop(new Error('Archive worker message is invalid.'));
+            else if (data.kind === 'failed') finish();
+            else if (data.kind === 'done') {
+                if (ended) finish(undefined, data.bytes);
+                else stop(new Error('Archive worker completed before receiving all entries.'));
+            } else if (!stopping) {
+                if (ended) {
+                    stop(new Error('Archive worker requested entries after completion.'));
+                    return;
+                }
                 deadline(60000);
                 try {
                     const next = entries.next();
-                    if (next.done) send({ kind: 'end' });
-                    else send({ kind: 'entry', entry: next.value });
+                    if (next.done) {
+                        ended = true;
+                        send({ kind: 'end' });
+                    } else send({ kind: 'entry', entry: next.value });
                 } catch (error) {
                     stop(error);
                 }
@@ -100,7 +111,14 @@ export function createArchiveBuilder(
         if (workerAvailable) {
             try {
                 const iterator = entries()[Symbol.iterator]();
-                return await archiveInWorker(createWorker(workerURL), iterator, now, signal);
+                let worker: Worker;
+                try {
+                    worker = createWorker(workerURL);
+                } catch (error) {
+                    iterator.return?.();
+                    throw error;
+                }
+                return await archiveInWorker(worker, iterator, now, signal);
             } catch {
                 signal?.throwIfAborted();
                 workerAvailable = false;

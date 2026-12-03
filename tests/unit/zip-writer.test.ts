@@ -22,3 +22,30 @@ test('streaming ZIP writer produces the same archive as the Blob adapter', async
         new Uint8Array(await expected.arrayBuffer()),
     );
 });
+
+test('ZIP stops before writing entry data when its sink cancels', async () => {
+    const controller = new AbortController();
+    let writes = 0;
+    const entries = [{ name: 'chapter.xhtml', data: new Uint8Array([1]), compress: false }];
+    await assert.rejects(
+        writeZip(
+            entries,
+            Date.now(),
+            () => {
+                writes++;
+                controller.abort();
+            },
+            controller.signal,
+        ),
+        { name: 'AbortError' },
+    );
+    assert.equal(writes, 1);
+});
+
+test('ZIP stops after the final write if the sink cancels', async () => {
+    const controller = new AbortController();
+    await assert.rejects(
+        writeZip([], Date.now(), () => controller.abort(), controller.signal),
+        { name: 'AbortError' },
+    );
+});

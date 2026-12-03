@@ -6,11 +6,14 @@ export async function writeOpfsArchive(
     now: number,
     signal: AbortSignal,
 ) {
+    signal.throwIfAborted();
     const name = 'bookexport-' + crypto.randomUUID() + '.epub';
     const file = await root.getFileHandle(name, { create: true });
     let stream: FileSystemWritableFileStream | undefined;
     try {
+        signal.throwIfAborted();
         stream = await file.createWritable();
+        signal.throwIfAborted();
         const output = stream;
         await writeZip(entries, now, (part) => output.write(part), signal);
         signal.throwIfAborted();
@@ -22,6 +25,6 @@ export async function writeOpfsArchive(
         return bytes;
     } finally {
         await stream?.abort().catch(() => {});
-        await root.removeEntry(name);
+        await root.removeEntry(name).catch(() => {});
     }
 }
