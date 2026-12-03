@@ -3,6 +3,8 @@ name: CI
 on:
     push:
         branches: [main]
+    pull_request:
+        branches: [main]
     workflow_dispatch:
     schedule:
         - cron: '17 3 * * *'
@@ -34,6 +36,7 @@ jobs:
                   bun install --no-save
                   bun run check:deps
                   bun run --bun tsrs --version
+                  bun run --bun tsc --version
             - name: Verify toolchain
               run: |
                   sw_vers

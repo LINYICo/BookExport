@@ -10,7 +10,7 @@
         "format": "bun run --bun oxfmt",
         "format:check": "bun run --bun oxfmt --check",
         "lint": "bun run --bun oxlint src tests scripts rolldown.config.ts",
-        "typecheck": "bun run --bun tsrs --noEmit -p src/tsconfig.json && bun run --bun tsrs --noEmit -p tsconfig.json",
+        "typecheck": "bun run --bun tsc --noEmit -p src/tsconfig.json && bun run --bun tsc --noEmit -p tsconfig.json",
         "test": "bun test --isolate --timeout 65000 tests/unit",
         "test:coverage": "bun test --isolate --timeout 65000 --coverage tests/unit",
         "test:safari": "bun tests/safari.test.ts",
@@ -26,6 +26,7 @@
         "oxfmt": "latest",
         "oxlint": "latest",
         "rolldown": "latest",
-        "tsrs": "latest"
+        "tsrs": "latest",
+        "typescript": "latest"
     }
 }

@@ -46,7 +46,7 @@ If an export fails, follow the panel's guidance and click **Retry download**. Ch
 | ----------- | ----------------------- | ----------------------------- |
 | Browser     | Safari Web Extensions   | Manifest V3 and native APIs   |
 | Language    | TypeScript              | Strict typing and ES2025      |
-| Development | Bun, Rolldown, Oxc      | Build, tests, and code checks |
+| Development | Bun, Rolldown, TypeScript, Oxc      | Build, tests, and code checks |
 | File format | EPUB 3, Web Streams API | Local XHTML and ZIP packaging |
 
 ## Architecture
@@ -63,7 +63,7 @@ flowchart TD
     EPUB --> Downloads["Safari Downloads"]
 ```
 
-The export coordinator overlaps resource downloads with chapter retrieval. It deduplicates resources within a memory budget and reuses the message fallback if the port fails before responding. Resource requests omit credentials and reject redirects.
+The export coordinator overlaps resource downloads with chapter retrieval. It deduplicates resources within a memory budget and reuses the message fallback if the port fails before responding. Both background transports share a transfer budget. Resource requests omit credentials and reject redirects.
 
 ## Project structure
 
@@ -74,7 +74,8 @@ The export coordinator overlaps resource downloads with chapter retrieval. It de
 ├── src/
 │   ├── background.ts   Toolbar and authorized resource requests
 │   ├── content.ts      Reader and panel lifecycle
-│   ├── export.ts       Export coordination
+│   ├── export.ts       Export interface
+│   ├── export/         Export pipeline and state
 │   ├── assets.ts       Resource queue and memory budget
 │   ├── resource.ts     Resource validation and retrieval
 │   ├── io.ts           Bounded reads and cancellable waits

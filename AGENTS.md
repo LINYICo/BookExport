@@ -16,7 +16,7 @@ Follow [WRITING.md](WRITING.md). Write UI text, test names, documentation, and c
 - Declare direct dependencies as `latest` in `devDependencies`. Use stable releases except for the official tsrs beta until stable. Reject nightly and development builds with `bun run check:deps`.
 - Install with `bun install --no-save` and update with `bun update --latest --no-save`. Do not commit lockfiles or enable runtime auto-install.
 - Use stable Rolldown APIs, close bundles, and reject non-native imports in watch and release builds.
-- Use Oxlint type-aware linting and tsrs checks for both TypeScript projects, including declarations. Pin GitHub Actions to stable release tags and use Dependabot for updates.
+- Use Oxlint with the tsrs type-aware backend and official TypeScript checks for both TypeScript projects, including declarations. Pin GitHub Actions to stable release tags and use Dependabot for updates.
 
 ## Validation and release
 

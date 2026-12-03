@@ -9,30 +9,32 @@ import {
     readTransferChunk,
     readTransferHeader,
     sessionTimeout,
-    transferOverhead,
     transferTimeout,
 } from './transfer.ts';
 
+import { createTransferBudget, type TransferBudget } from './budget.ts';
+
 export const resourceMessage = 'book-resource-message';
-const maxReserved = 128 * 1024 * 1024;
 
 type Session = {
     owner: string;
-    reservation: number;
+    release: () => void;
     controller: AbortController;
     timer: ReturnType<typeof setTimeout>;
     data?: Uint8Array<ArrayBuffer>;
     offset: number;
 };
 
-export function createResourceMessages(fetchAsset: FetchAsset) {
+export function createResourceMessages(
+    fetchAsset: FetchAsset,
+    budget: TransferBudget = createTransferBudget(),
+) {
     const sessions = new Map<string, Session>();
-    let reserved = 0;
 
     function close(id: string, session: Session) {
         if (sessions.get(id) !== session) return;
         sessions.delete(id);
-        reserved -= session.reservation;
+        session.release();
         clearTimeout(session.timer);
         session.controller.abort();
         delete session.data;
@@ -53,19 +55,17 @@ export function createResourceMessages(fetchAsset: FetchAsset) {
         if (action === 'start') {
             const request = resourceRequest(message);
             if (!request || existing) return { status: 'policy' };
-            const reservation = request.limit * 2 + transferOverhead;
-            if (reserved + reservation > maxReserved || sessions.size >= 32)
-                return { status: 'limit' };
+            const release = budget.reserve(request.limit);
+            if (!release) return { status: 'limit' };
             const controller = new AbortController();
             const session: Session = {
                 owner,
-                reservation,
+                release,
                 controller,
                 timer: setTimeout(() => close(id, session), sessionTimeout),
                 offset: 0,
             };
             sessions.set(id, session);
-            reserved += reservation;
             try {
                 const response = await fetchAsset(request.url, request.limit, controller.signal);
                 if (controller.signal.aborted) return { status: 'cancelled' };
