@@ -7,9 +7,21 @@ import { buildZip } from '../../src/epub/zip.ts';
 test('archive worker refuses website storage and preserves the Blob writer', async () => {
     assert.equal(isExtensionOrigin('https:'), false);
     assert.equal(isExtensionOrigin('safari-web-extension:'), true);
-    const entries = () => [{ name: 'mimetype', data: new TextEncoder().encode('application/epub+zip'), compress: false }];
+    const entries = () => [
+        {
+            name: 'mimetype',
+            data: new TextEncoder().encode('application/epub+zip'),
+            compress: false,
+        },
+    ];
     const now = Date.now();
-    const archive = await createArchiveBuilder('https://weread.qq.com/archive-worker.js')(entries, now);
+    const archive = await createArchiveBuilder('https://weread.qq.com/archive-worker.js')(
+        entries,
+        now,
+    );
     const expected = await buildZip(entries(), now);
-    assert.deepEqual(new Uint8Array(await archive.arrayBuffer()), new Uint8Array(await expected.arrayBuffer()));
+    assert.deepEqual(
+        new Uint8Array(await archive.arrayBuffer()),
+        new Uint8Array(await expected.arrayBuffer()),
+    );
 });

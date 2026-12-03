@@ -80,7 +80,12 @@ export function createArchiveBuilder(workerURL: string): ArchiveBuilder {
         signal?.throwIfAborted();
         if (isExtensionOrigin(new URL(workerURL).protocol)) {
             try {
-                return await archiveInWorker(new Worker(workerURL, { type: 'module' }), entries(), now, signal);
+                return await archiveInWorker(
+                    new Worker(workerURL, { type: 'module' }),
+                    entries(),
+                    now,
+                    signal,
+                );
             } catch {
                 signal?.throwIfAborted();
             }

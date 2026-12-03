@@ -42,12 +42,12 @@ If an export fails, follow the panel's guidance and click **Retry download**. Ch
 
 ## Tech stack
 
-| Category    | Technology              | Details                       |
-| ----------- | ----------------------- | ----------------------------- |
-| Browser     | Safari Web Extensions   | Manifest V3 and native APIs   |
-| Language    | TypeScript              | Strict typing and ES2025      |
-| Development | Bun, Rolldown, TypeScript, Oxc      | Build, tests, and code checks |
-| File format | EPUB 3, Web Streams API | Local XHTML and ZIP packaging |
+| Category    | Technology                     | Details                       |
+| ----------- | ------------------------------ | ----------------------------- |
+| Browser     | Safari Web Extensions          | Manifest V3 and native APIs   |
+| Language    | TypeScript                     | Strict typing and ES2025      |
+| Development | Bun, Rolldown, TypeScript, Oxc | Build, tests, and code checks |
+| File format | EPUB 3, Web Streams API        | Local XHTML and ZIP packaging |
 
 ## Architecture
 

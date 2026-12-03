@@ -1,5 +1,9 @@
 import { writeOpfsArchive } from './epub/opfs.ts';
-import { isExtensionOrigin, type ArchiveRequest, type ArchiveResponse } from './epub/worker-protocol.ts';
+import {
+    isExtensionOrigin,
+    type ArchiveRequest,
+    type ArchiveResponse,
+} from './epub/worker-protocol.ts';
 import type { ZipEntry } from './epub/zip.ts';
 
 interface ArchiveScope {

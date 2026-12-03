@@ -4,7 +4,11 @@ import { buildZip, writeZip, type ZipEntry } from '../../src/epub/zip.ts';
 
 test('streaming ZIP writer produces the same archive as the Blob adapter', async () => {
     const entries: ZipEntry[] = [
-        { name: 'mimetype', data: new TextEncoder().encode('application/epub+zip'), compress: false },
+        {
+            name: 'mimetype',
+            data: new TextEncoder().encode('application/epub+zip'),
+            compress: false,
+        },
         { name: 'chapter.xhtml', data: new TextEncoder().encode('Chapter '.repeat(100)) },
     ];
     const now = Date.now();
