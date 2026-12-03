@@ -4,38 +4,40 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ## Unreleased
 
-**Compatibility change.** BookExport requires macOS 27 or later and Safari 27 or later. See [installation](README.md#installation).
+## 0.5.0 - 2026-12-03
+
+**Compatibility change.** BookExport now requires macOS 27 or later and Safari 27 or later. Install the Safari extension using the [installation instructions](https://github.com/LINYICo/BookExport/blob/main/README.md#installation).
 
 ### Improvements
 
-- Migrate the development toolchain to Bun, Rolldown, Oxfmt, Oxlint, and TypeScript, with official TypeScript 7 and Go-based type-aware linting.
-- Separate export state from orchestration and attempt archive packaging through an extension-origin worker and OPFS.
-- Use a native Safari panel with accessible progress, cancellation, retry, and completion states.
-- Generate EPUB 3 navigation and use neutral styling when chapter styles cannot be inferred safely.
-- Report denied resource permissions, blocked redirects, and rate limits.
+- Add a native Safari download panel with progress, cancellation, retry, and completion states.
+- Generate EPUB 3 navigation, preserve chapter links, and use neutral styling when the original stylesheet cannot be recovered.
+- Stream ZIP entries through an extension-origin worker into OPFS when available, with an in-memory archive fallback.
+- Report unavailable resources, denied permissions, blocked redirects, and rate limits.
 
 ### Optimizations
 
-- Overlap stylesheet retrieval with resource discovery and reuse available download slots.
-- Reuse working resource transports, cache repeated styles within a budget, and release resource indexes before packaging.
-- Store ZIP entries without compression when deflate would make them larger.
+- Overlap chapter retrieval with resource downloads, reuse shared resources and stylesheets, and release unused resource indexes before packaging.
+- Store ZIP entries without compression when deflate increases their size.
+- Adopt official TypeScript 7 and Go-based type-aware linting alongside Bun, Rolldown, and Oxc.
 
 ### Fixes
 
-- Share background resource transfer reservations across both messaging transports and retain reservations until cancelled requests settle.
-- Reject late archive results after cancellation and skip a failed worker on subsequent exports in the same reader session.
-- Preserve original CDN image URLs and use approved deferred URLs for relative placeholders.
-- Fall back to bounded request/reply transfers when a resource port fails before responding.
-- Preserve chapter links, resource bases, and catalog references to EPUB filenames.
-- Count completed chapters accurately, retain resource failure details, and cancel stalled transfers or exports when the reader closes or navigates away.
+- Preserve original CDN URLs, deferred illustrations, resource bases, and catalog references.
+- Share background transfer limits across both messaging transports and retain reservations until cancelled requests settle.
+- Fall back to bounded request/reply transfers when the resource port fails before responding.
+- Cancel stalled exports when the reader navigates away, reject late archive results, and avoid restarting a failed archive worker in the same reader session.
 
 ### Security
 
-- Verify website permissions, reader identity, resource sizes, and transfer boundaries. Exclude development dependencies from extension bundles.
+- Validate resource origins, website permissions, sender identity, response sizes, and transfer boundaries.
+- Restrict OPFS writes to the extension origin and exclude development dependencies from runtime bundles.
 
 ### Removed
 
-- Remove Chromium support from the current build and legacy NCX navigation from exported EPUBs.
+- Remove Chromium support and legacy NCX navigation.
+
+**Validation.** Automated checks cover protocol fixtures, resource handling, EPUB validation, and extension packaging. Installed Safari acceptance, signed-in WeRead downloads, and the OPFS worker path remain unverified.
 
 ## 0.4.8 - 2026-11-29
 
