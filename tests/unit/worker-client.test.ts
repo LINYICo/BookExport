@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'bun:test';
 import { createArchiveBuilder } from '../../src/epub/worker-client.ts';
-import { isExtensionOrigin, readArchiveRequest, readArchiveResponse, type ArchiveRequest } from '../../src/epub/worker-protocol.ts';
+import {
+    isExtensionOrigin,
+    readArchiveRequest,
+    readArchiveResponse,
+    type ArchiveRequest,
+} from '../../src/epub/worker-protocol.ts';
 import { buildZip } from '../../src/epub/zip.ts';
 
 test('archive worker refuses website storage and preserves the Blob writer', async () => {
@@ -58,7 +63,11 @@ class MockWorker {
     onerror = null;
     onmessageerror = null;
     terminated = false;
-    constructor(private readonly handle: (message: ArchiveRequest, worker: MockWorker) => void) {}
+    private readonly handle: (message: ArchiveRequest, worker: MockWorker) => void;
+
+    constructor(handle: (message: ArchiveRequest, worker: MockWorker) => void) {
+        this.handle = handle;
+    }
     postMessage(message: ArchiveRequest) {
         queueMicrotask(() => this.handle(message, this));
     }
@@ -93,7 +102,8 @@ test('archive cancellation rejects a late successful response without fallback',
     const worker = new MockWorker((message, sender) => {
         if (message.kind === 'start') sender.emit({ kind: 'next' });
         else if (message.kind === 'end') controller.abort();
-        else if (message.kind === 'cancel') sender.emit({ kind: 'done', bytes: new ArrayBuffer(22) });
+        else if (message.kind === 'cancel')
+            sender.emit({ kind: 'done', bytes: new ArrayBuffer(22) });
     });
     const builder = createArchiveBuilder(
         'safari-web-extension://bookexport/archive-worker.js',

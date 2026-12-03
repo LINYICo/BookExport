@@ -45,12 +45,7 @@ test('ZIP stops before writing entry data when its sink cancels', async () => {
 test('ZIP stops after the final write if the sink cancels', async () => {
     const controller = new AbortController();
     await assert.rejects(
-        writeZip(
-            [],
-            Date.now(),
-            () => controller.abort(),
-            controller.signal,
-        ),
+        writeZip([], Date.now(), () => controller.abort(), controller.signal),
         { name: 'AbortError' },
     );
 });
