@@ -3,8 +3,11 @@ import { authorizedFetch, isReaderSender, readerOrigin } from './safari/authoriz
 import { createResourceMessages, resourceMessage } from './safari/messages.ts';
 import { resourceOrigins } from './resource.ts';
 
+import { createTransferBudget } from './safari/budget.ts';
+
+const budget = createTransferBudget();
 const fetchAsset = authorizedFetch((permissions) => browser.permissions.contains(permissions));
-const handleResourceMessage = createResourceMessages(fetchAsset);
+const handleResourceMessage = createResourceMessages(fetchAsset, budget);
 
 browser.action.onClicked.addListener((tab) => {
     if (tab.id == null || !tab.url?.startsWith(readerOrigin + '/')) return;
@@ -26,7 +29,7 @@ browser.runtime.onConnect.addListener((port) => {
         port.disconnect();
         return;
     }
-    serveResource(port, fetchAsset);
+    serveResource(port, fetchAsset, budget);
 });
 
 browser.runtime.onMessage.addListener((message, sender, respond) => {

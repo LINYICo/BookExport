@@ -36,6 +36,7 @@ declare global {
         };
         runtime: {
             id: string;
+            getURL(path: string): string;
             connect(options: { name: string }): Port;
             onConnect: ExtensionEvent<[Port]>;
             sendMessage(message: unknown): Promise<unknown>;

@@ -32,7 +32,12 @@ export interface ZipEntry {
     compress?: boolean;
 }
 
-export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?: AbortSignal) {
+export async function writeZip(
+    entries: Iterable<ZipEntry> | AsyncIterable<ZipEntry>,
+    now: number,
+    write: (part: Uint8Array<ArrayBuffer>) => void | Promise<void>,
+    signal?: AbortSignal,
+) {
     if (Array.isArray(entries) && entries.length >= 0xffff)
         throw new Error('Too many files for a standard ZIP archive.');
     const encoder = new TextEncoder();
@@ -46,10 +51,9 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         ((date.getMonth() + 1) << 5) |
         date.getDate();
 
-    const chunks: BlobPart[] = [];
     const centrals: Uint8Array<ArrayBuffer>[] = [];
     let offset = 0;
-    for (const entry of entries) {
+    for await (const entry of entries) {
         signal?.throwIfAborted();
         if (centrals.length >= 0xfffe)
             throw new Error('Too many files for a standard ZIP archive.');
@@ -105,10 +109,9 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         localView.setUint32(22, entry.data.length, true);
         localView.setUint16(26, nameBytes.length, true);
         local.set(nameBytes, 30);
-        if (fileData.byteLength > checksumChunk) {
-            chunks.push(local, new Blob([fileData]));
-            await yieldTask(signal);
-        } else chunks.push(local, fileData);
+        await write(local);
+        await write(fileData);
+        if (fileData.byteLength > checksumChunk) await yieldTask(signal);
 
         const central = new Uint8Array(46 + nameBytes.length);
         const centralView = new DataView(central.buffer);
@@ -143,5 +146,22 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
     eocdView.setUint32(16, offset, true);
 
     signal?.throwIfAborted();
-    return new Blob([...chunks, ...centrals, eocd], { type: 'application/epub+zip' });
+    for (const central of centrals) {
+        signal?.throwIfAborted();
+        await write(central);
+    }
+    await write(eocd);
+}
+
+export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?: AbortSignal) {
+    const chunks: BlobPart[] = [];
+    await writeZip(
+        entries,
+        now,
+        (part) => {
+            chunks.push(part.byteLength > checksumChunk ? new Blob([part]) : part);
+        },
+        signal,
+    );
+    return new Blob(chunks, { type: 'application/epub+zip' });
 }

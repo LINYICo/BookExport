@@ -16,6 +16,8 @@ import {
     transferTimeout,
 } from './transfer.ts';
 
+import { createTransferBudget, type TransferBudget } from './budget.ts';
+
 export const resourcePort = 'book-resource';
 
 function disconnect(port: Port) {
@@ -24,9 +26,15 @@ function disconnect(port: Port) {
     } catch {}
 }
 
-export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResource) {
+export function serveResource(
+    port: Port,
+    fetchAsset: FetchAsset = downloadResource,
+    budget: TransferBudget = createTransferBudget(),
+) {
     const controller = new AbortController();
     let started = false;
+    let fetching = false;
+    let release: (() => void) | undefined;
     let bytes: Uint8Array<ArrayBuffer> | undefined;
     let offset = 0;
     const deadline = setTimeout(close, sessionTimeout);
@@ -38,6 +46,10 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
         port.onDisconnect.removeListener(stop);
         controller.abort();
         bytes = undefined;
+        if (!fetching) {
+            release?.();
+            release = undefined;
+        }
     }
 
     function close() {
@@ -60,6 +72,12 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
             post({ status: 'policy' });
             return;
         }
+        release = budget.reserve(request.limit);
+        if (!release) {
+            post({ status: 'limit' });
+            return;
+        }
+        fetching = true;
         try {
             const response = await fetchAsset(request.url, request.limit, controller.signal);
             if (controller.signal.aborted) return;
@@ -71,6 +89,12 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
             }
         } catch {
             post({ status: 'unavailable' });
+        } finally {
+            fetching = false;
+            if (!bytes) {
+                release?.();
+                release = undefined;
+            }
         }
     }
 
@@ -83,7 +107,11 @@ export function serveResource(port: Port, fetchAsset: FetchAsset = downloadResou
         if (message !== 'next' || !bytes) return;
         const { end, ...part } = encodeTransferChunk(bytes, offset);
         offset = end;
-        if (offset === bytes.length) bytes = undefined;
+        if (offset === bytes.length) {
+            bytes = undefined;
+            release?.();
+            release = undefined;
+        }
         post(part);
     }
 

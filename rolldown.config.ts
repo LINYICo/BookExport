@@ -24,7 +24,10 @@ function nativeOnly(): Plugin {
     };
 }
 
-function entry(name: 'content' | 'background', format: 'iife' | 'es'): ExtensionEntry {
+function entry(
+    name: 'content' | 'background' | 'archive-worker',
+    format: 'iife' | 'es',
+): ExtensionEntry {
     return {
         input: 'src/' + name + '.ts',
         platform: 'browser',
@@ -40,4 +43,4 @@ function entry(name: 'content' | 'background', format: 'iife' | 'es'): Extension
     };
 }
 
-export default [entry('content', 'iife'), entry('background', 'es')];
+export default [entry('content', 'iife'), entry('background', 'es'), entry('archive-worker', 'es')];

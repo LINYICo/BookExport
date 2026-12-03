@@ -25,9 +25,7 @@ export async function readPackage() {
 
 export function isAllowedVersion(name: string, version: string) {
     const stable = /^\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$/.test(version);
-    const approvedBeta =
-        name === 'tsrs' && /^\d+\.\d+\.\d+-beta(?:\.\d+)?(?:\.tsrs\d+)?$/.test(version);
-    return stable || approvedBeta;
+    return stable && (name !== 'typescript' || Number(version.split('.')[0]) >= 7);
 }
 
 export async function checkDependencies() {

@@ -28,6 +28,7 @@ Follow [installation and usage](../README.md#installation), then verify:
 - Short, illustrated, and chapter-styled books in Safari Downloads and Apple Books. Run `epubcheck --failonwarnings <path-to-epub>` and compare chapters, navigation, links, illustrations, and typography.
 - Denied and granted website permissions, original CDN query strings, missing-resource placeholders, blocked redirects, server rate limits, and expired sessions.
 - Panel reopening, cancellation during each export stage, retry, reader navigation, and absence of unexpected downloads.
+- Dedicated archive worker startup, extension-origin OPFS isolation, successful and cancelled archive writes, quota failure, cleanup, and the Blob fallback. Confirm which path runs using Web Inspector. Check cancellation while storage opens, during compression, and after archive completion; verify that a subsequent export succeeds.
 - Background worker disconnection or suspension, message fallback, cancellation of pending transfers, and subsequent successful exports.
 
 ## Performance validation
