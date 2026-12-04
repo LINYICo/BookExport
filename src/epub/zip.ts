@@ -123,15 +123,7 @@ export async function writeZip(
         const centralView = new DataView(central.buffer);
         centralView.setUint32(0, 0x02014b50, true);
         centralView.setUint16(4, 20, true);
-        centralView.setUint16(6, 20, true);
-        centralView.setUint16(8, 0x0800, true);
-        centralView.setUint16(10, method, true);
-        centralView.setUint16(12, dosTime, true);
-        centralView.setUint16(14, dosDate, true);
-        centralView.setUint32(16, checksum, true);
-        centralView.setUint32(20, fileData.length, true);
-        centralView.setUint32(24, entry.data.length, true);
-        centralView.setUint16(28, nameBytes.length, true);
+        central.set(local.subarray(4, 28), 6);
         centralView.setUint32(42, offset, true);
         central.set(nameBytes, 46);
         centrals.push(central);

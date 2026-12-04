@@ -227,6 +227,15 @@ export async function buildFixture() {
             !resourceURL('../Images/figure.png', archiveChapter.base),
         'A relative catalog path must not generate a reader resource request',
     );
+    const responsive = parseChapter(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><img data-srcset="https://example.com/blocked.png 1x, https://res.weread.qq.com/figure.png 2x"/></body></html>',
+        readerUrl,
+    ).body.querySelector('img');
+    check(
+        responsive?.getAttribute('src') === 'https://res.weread.qq.com/figure.png' &&
+            !responsive.hasAttribute('data-srcset'),
+        'Responsive illustrations must retain an approved candidate and remove source sets',
+    );
     const png = Uint8Array.fromBase64(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
     );

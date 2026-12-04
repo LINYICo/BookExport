@@ -7,16 +7,19 @@ export const resourceOrigins = approvedHosts.map((host) => 'https://*.' + host +
 export type ResourceKind = 'image' | 'font';
 export type ResourceReference = { value: string; kind?: ResourceKind | undefined };
 
-export type ResourceFailure =
-    | 'unavailable'
-    | 'timeout'
-    | 'limit'
-    | 'unsupported'
-    | 'policy'
-    | 'permission'
-    | 'redirect'
-    | 'cancelled'
-    | 'rate-limited';
+const failureStatuses = [
+    'unavailable',
+    'timeout',
+    'limit',
+    'unsupported',
+    'policy',
+    'permission',
+    'redirect',
+    'cancelled',
+    'rate-limited',
+] as const;
+export type ResourceFailure = (typeof failureStatuses)[number];
+const failureStatusSet = new Set<unknown>(failureStatuses);
 export type ResourceResponse =
     | { status: 'downloaded'; data: Uint8Array<ArrayBuffer> }
     | { status: ResourceFailure };
@@ -26,34 +29,23 @@ export type FetchAsset = (
     signal: AbortSignal,
 ) => Promise<ResourceResponse>;
 
-function bytesStartWith(data: Uint8Array, magic: number[]) {
-    if (data.length < magic.length) return false;
-    for (let i = 0; i < magic.length; i++) {
-        if (data[i] !== magic[i]) return false;
-    }
-    return true;
-}
+const signatures = [
+    ['89504e470d0a1a0a', '.png', 'image/png'],
+    ['ffd8ff', '.jpg', 'image/jpeg'],
+    ['474946383761', '.gif', 'image/gif'],
+    ['474946383961', '.gif', 'image/gif'],
+    ['774f4632', '.woff2', 'font/woff2'],
+    ['774f4646', '.woff', 'font/woff'],
+    ['4f54544f', '.otf', 'font/otf'],
+    ['00010000', '.ttf', 'font/ttf'],
+] as const;
 
 export function resourceFormat(data: Uint8Array) {
-    if (bytesStartWith(data, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-        return { ext: '.png', mediaType: 'image/png' };
-    if (bytesStartWith(data, [0xff, 0xd8, 0xff])) return { ext: '.jpg', mediaType: 'image/jpeg' };
-    if (bytesStartWith(data, [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]))
-        return { ext: '.gif', mediaType: 'image/gif' };
-    if (bytesStartWith(data, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]))
-        return { ext: '.gif', mediaType: 'image/gif' };
-    if (
-        bytesStartWith(data, [0x52, 0x49, 0x46, 0x46]) &&
-        bytesStartWith(data.subarray(8), [0x57, 0x45, 0x42, 0x50])
-    )
+    const prefix = data.subarray(0, 12).toHex();
+    if (prefix.startsWith('52494646') && prefix.slice(16) === '57454250')
         return { ext: '.webp', mediaType: 'image/webp' };
-    if (bytesStartWith(data, [0x77, 0x4f, 0x46, 0x32]))
-        return { ext: '.woff2', mediaType: 'font/woff2' };
-    if (bytesStartWith(data, [0x77, 0x4f, 0x46, 0x46]))
-        return { ext: '.woff', mediaType: 'font/woff' };
-    if (bytesStartWith(data, [0x4f, 0x54, 0x54, 0x4f]))
-        return { ext: '.otf', mediaType: 'font/otf' };
-    if (bytesStartWith(data, [0, 1, 0, 0])) return { ext: '.ttf', mediaType: 'font/ttf' };
+    for (const [signature, ext, mediaType] of signatures)
+        if (prefix.startsWith(signature)) return { ext, mediaType };
     return null;
 }
 
@@ -74,7 +66,26 @@ export function resourceURL(value: string, base?: string) {
     return url.href;
 }
 
-export function imageSource(src: string, deferred: string, base: string) {
+function sourceSetURL(value: string, base: string) {
+    const tokens = /[\s,]*(\S+)/gy;
+    for (let match = tokens.exec(value); match; match = tokens.exec(value)) {
+        const raw = match[1]!;
+        const candidate = raw.replace(/,+$/, '');
+        if (!raw.endsWith(',')) {
+            const comma = value.indexOf(',', tokens.lastIndex);
+            const end = comma < 0 ? value.length : comma;
+            const descriptor = value.slice(tokens.lastIndex, end).trim();
+            tokens.lastIndex = comma < 0 ? end : end + 1;
+            if (descriptor && !/^(?:[1-9]\d*w|(?:\d+|\d*\.\d+)x)$/.test(descriptor)) continue;
+        }
+        if (!candidate.startsWith('#')) {
+            const address = resourceURL(candidate, base);
+            if (address) return address;
+        }
+    }
+}
+
+export function imageSource(src: string, deferred: string, base: string, sets: string[] = []) {
     if (/^(?:https:\/\/|\/\/)/i.test(src.trim())) {
         const original = resourceURL(src.trim(), base);
         if (original) return original;
@@ -82,6 +93,10 @@ export function imageSource(src: string, deferred: string, base: string) {
     if (!deferred.trim().startsWith('#')) {
         const fallback = resourceURL(deferred.trim(), base);
         if (fallback) return fallback;
+    }
+    for (const set of sets) {
+        const candidate = sourceSetURL(set, base);
+        if (candidate) return candidate;
     }
     return src;
 }
@@ -101,20 +116,8 @@ export function resourceRequest(value: unknown) {
     if (typeof url === 'string' && validResourceLimit(limit)) return { url, limit };
 }
 
-const failureStatuses = new Set<unknown>([
-    'unavailable',
-    'timeout',
-    'limit',
-    'unsupported',
-    'policy',
-    'permission',
-    'redirect',
-    'cancelled',
-    'rate-limited',
-]);
-
 export function isResourceFailure(status: unknown): status is ResourceFailure {
-    return failureStatuses.has(status);
+    return failureStatusSet.has(status);
 }
 
 export async function downloadResource(
@@ -135,25 +138,22 @@ export async function downloadResource(
             redirect: 'manual',
             signal: abort,
         });
-        if (
+        const redirected =
             response.type === 'opaqueredirect' ||
             response.redirected ||
-            (response.status >= 300 && response.status < 400)
-        ) {
+            (response.status >= 300 && response.status < 400);
+        const status = redirected
+            ? 'redirect'
+            : response.status === 429 || response.status === 503
+              ? 'rate-limited'
+              : !response.ok || !response.body
+                ? 'unavailable'
+                : resourceURL(response.url) !== address
+                  ? 'policy'
+                  : undefined;
+        if (status) {
             void response.body?.cancel().catch(() => {});
-            return { status: 'redirect' };
-        }
-        if (response.status === 429 || response.status === 503) {
-            void response.body?.cancel().catch(() => {});
-            return { status: 'rate-limited' };
-        }
-        if (!response.ok || !response.body) {
-            void response.body?.cancel().catch(() => {});
-            return { status: 'unavailable' };
-        }
-        if (resourceURL(response.url) !== address) {
-            void response.body.cancel().catch(() => {});
-            return { status: 'policy' };
+            return { status };
         }
         return { status: 'downloaded', data: await readBounded(response, limit, abort) };
     } catch (error) {

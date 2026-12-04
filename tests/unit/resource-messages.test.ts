@@ -33,6 +33,25 @@ test('relative deferred images resolve against an approved chapter base', () => 
     );
 });
 
+test('responsive image candidates preserve signed queries and reject unsafe origins', () => {
+    const base = 'https://res.weread.qq.com/books/Text/chapter.xhtml';
+    const candidate = 'https://res.weread.qq.com/books/Images/figure.png?token=a,b';
+    assert.equal(
+        imageSource('', '', base, ['https://example.com/a.png 1x, ' + candidate + ' 2x']),
+        candidate,
+    );
+    assert.equal(imageSource(url, '', base, [candidate + ' 2x']), url);
+    assert.equal(
+        imageSource('', '', base, ['data:image/png;base64,AAAA 1x, ../Images/b.png 2x']),
+        'https://res.weread.qq.com/books/Images/b.png',
+    );
+    assert.equal(
+        imageSource('', '', base, ['../Images/a.png invalid, ../Images/b.png 2x']),
+        'https://res.weread.qq.com/books/Images/b.png',
+    );
+    assert.equal(imageSource('', '', base, ['https://example.com/a.png 1x']), '');
+});
+
 test('resource authorization requires the reader and matching extension identity', () => {
     const sender = { id: 'extension', url: 'https://weread.qq.com/web/reader/42', frameId: 0 };
     assert.equal(isReaderSender(sender, 'extension'), true);

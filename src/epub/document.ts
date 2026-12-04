@@ -95,6 +95,7 @@ export function parseChapter(
                 element.getAttribute('src') ?? '',
                 element.getAttribute('data-src') ?? '',
                 base.href,
+                [element.getAttribute('data-srcset') ?? '', element.getAttribute('srcset') ?? ''],
             );
             if (source) element.setAttribute('src', source);
             element.removeAttribute('active');
@@ -103,7 +104,9 @@ export function parseChapter(
             const { name, value, namespaceURI, localName } = attribute;
             if (
                 name.toLowerCase().startsWith('on') ||
-                ['srcset', 'data-src', 'poster', 'ping', 'background', 'xml:base'].includes(name)
+                ['srcset', 'data-srcset', 'data-src', 'poster', 'ping', 'background', 'xml:base'].includes(
+                    name,
+                )
             ) {
                 element.removeAttributeNode(attribute);
                 continue;

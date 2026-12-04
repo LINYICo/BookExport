@@ -11,11 +11,12 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 ### Optimizations
 
 - Share resource session handling, chunk validation, and cancellation across both Safari messaging transports.
-- Reuse resource budget recovery and chapter stylesheet processing logic.
+- Reuse resource budget recovery, chapter stylesheet processing, and shared ZIP header fields.
 
 ### Fixes
 
 - Recover a resource download through request reply when the port disconnects during transfer.
+- Preserve approved responsive illustration URLs when the original image source is unavailable.
 
 - Resolve deferred illustrations against approved chapter bases and preserve canonical CDN addresses when catalog entries contain relative archive paths.
 
