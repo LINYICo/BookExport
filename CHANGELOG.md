@@ -4,6 +4,10 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ## Unreleased
 
+### Fixes
+
+- Resolve deferred illustrations against approved chapter bases and preserve canonical CDN addresses when catalog entries contain relative archive paths.
+
 ## 0.6.0 - 2026-12-04
 
 ### Improvements

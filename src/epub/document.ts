@@ -47,10 +47,14 @@ export function parseChapter(
         (element) => element.textContent,
     ).join('\n');
     const canonical = root.querySelector('link[rel="canonical"]')?.getAttribute('href');
+    const catalog = catalogHref?.trim() ?? '';
+    const archiveBase = 'https://bookexport.invalid/';
+    const catalogURL = /^(?:https:\/\/|\/\/)/i.test(catalog) ? httpsURL(catalog, readerUrl) : undefined;
     const href =
-        httpsURL(catalogHref ?? '', readerUrl) ??
+        catalogURL ??
         httpsURL(canonical ?? '', readerUrl) ??
-        httpsURL(catalogFile ?? '', 'https://bookexport.invalid/');
+        httpsURL(catalog, archiveBase) ??
+        httpsURL(catalogFile ?? '', archiveBase);
     const documentUrl = href ?? new URL(readerUrl);
     const htmlBase = httpsURL(
         root.querySelector('base[href]')?.getAttribute('href') ?? '',

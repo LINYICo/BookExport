@@ -204,6 +204,29 @@ export async function buildFixture() {
         images[2]?.getAttribute('src') === 'https://res.weread.qq.com/wrepub/real?a=1&b=2',
         'An existing CDN source must take precedence over a different deferred image',
     );
+    const relativeDeferred = parseChapter(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="canonical" href="https://res.weread.qq.com/books/Text/chapter.xhtml"/></head><body><img data-src="../Images/figure.png?token=fixture"/></body></html>',
+        readerUrl,
+        'Text/chapter.xhtml',
+    );
+    const relativeImage = relativeDeferred.body.querySelector('img');
+    check(
+        relativeDeferred.base === 'https://res.weread.qq.com/books/Text/chapter.xhtml' &&
+            relativeImage?.getAttribute('src') ===
+                'https://res.weread.qq.com/books/Images/figure.png?token=fixture' &&
+            !relativeImage.hasAttribute('data-src'),
+        'A relative catalog path must preserve the canonical CDN base and deferred image',
+    );
+    const archiveChapter = parseChapter(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="../Images/figure.png"/></body></html>',
+        readerUrl,
+        'Text/chapter.xhtml',
+    );
+    check(
+        archiveChapter.base === 'https://bookexport.invalid/Text/chapter.xhtml' &&
+            !resourceURL('../Images/figure.png', archiveChapter.base),
+        'A relative catalog path must not generate a reader resource request',
+    );
     const png = Uint8Array.fromBase64(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
     );
