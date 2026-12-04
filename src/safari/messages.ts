@@ -106,25 +106,35 @@ export function createResourceMessages(
     };
 }
 
-export async function fetchResourceByMessage(
-    send: (message: unknown) => Promise<unknown>,
+export async function fetchTransfer(
+    request: (action: 'start' | 'next', fields: object) => Promise<unknown>,
+    close: () => void,
     url: string,
     limit: number,
     signal: AbortSignal,
+    onTransportFailure?: () => void,
 ): Promise<ResourceResponse> {
     signal.throwIfAborted();
     if (!validResourceLimit(limit)) return { status: 'limit' };
-    const id = crypto.randomUUID();
-    const timeout = AbortSignal.timeout(transferTimeout);
-    const abort = AbortSignal.any([signal, timeout]);
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), transferTimeout);
+    const abort = AbortSignal.any([signal, timeout.signal]);
     const stopped = Promise.withResolvers<never>();
     const cancel = () => stopped.reject(abort.reason);
     abort.addEventListener('abort', cancel, { once: true });
-    const request = (action: string, fields: object = {}) =>
-        Promise.race([send({ type: resourceMessage, id, action, ...fields }), stopped.promise]);
+    let transportFailed = false;
+    const receive = async (action: 'start' | 'next', fields: object) => {
+        try {
+            return await Promise.race([request(action, fields), stopped.promise]);
+        } catch (error) {
+            transportFailed = true;
+            throw error;
+        }
+    };
     let complete = false;
     try {
-        const response = await request('start', { url, limit });
+        const response = await receive('start', { url, limit });
+        abort.throwIfAborted();
         const header = readTransferHeader(response, limit);
         if (header.status !== 'downloaded') {
             complete =
@@ -137,7 +147,7 @@ export async function fetchResourceByMessage(
         const data = header.data;
         for (let offset = 0; offset < data.length;) {
             abort.throwIfAborted();
-            const next = readTransferChunk(data, offset, await request('next', { offset }));
+            const next = readTransferChunk(data, offset, await receive('next', { offset }));
             if (next === undefined) return { status: 'unavailable' };
             offset = next;
         }
@@ -146,13 +156,31 @@ export async function fetchResourceByMessage(
         return { status: 'downloaded', data };
     } catch {
         signal.throwIfAborted();
-        return { status: timeout.aborted ? 'timeout' : 'unavailable' };
+        if (transportFailed || timeout.signal.aborted) onTransportFailure?.();
+        return { status: timeout.signal.aborted ? 'timeout' : 'unavailable' };
     } finally {
+        clearTimeout(timer);
         abort.removeEventListener('abort', cancel);
-        if (!complete) {
+        if (!complete) close();
+    }
+}
+
+export function fetchResourceByMessage(
+    send: (message: unknown) => Promise<unknown>,
+    url: string,
+    limit: number,
+    signal: AbortSignal,
+) {
+    const id = crypto.randomUUID();
+    return fetchTransfer(
+        (action, fields) => send({ type: resourceMessage, id, action, ...fields }),
+        () => {
             try {
                 void send({ type: resourceMessage, id, action: 'cancel' }).catch(() => {});
             } catch {}
-        }
-    }
+        },
+        url,
+        limit,
+        signal,
+    );
 }

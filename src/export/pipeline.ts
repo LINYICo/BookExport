@@ -106,8 +106,15 @@ export function createEbookExport({
             if (!catalog.length) throw new ExportError('No chapters are available to export.');
             const chapters: ChapterDocument[] = [];
             const serializer = new XMLSerializer();
-            const parentIndices = new Map(catalog.map((chapter, index) => [String(Number(chapter.chapterUid)), index]));
+            const parentIndices = new Map(
+                catalog.map((chapter, index) => [String(Number(chapter.chapterUid)), index]),
+            );
             let retainedText = 0;
+            function retainText(characters: number) {
+                retainedText += characters * 2;
+                if (retainedText > 96 * 1024 * 1024)
+                    throw new ExportError('The book text exceeds the export size limit.');
+            }
             const stylesheetIndices = new Map<string, number>();
             const chapterStyles: (number | undefined)[] = [];
             const chaptersWithResources = new Set<number>();
@@ -143,9 +150,7 @@ export function createEbookExport({
                     );
 
                 const markup = serializer.serializeToString(body);
-                retainedText += (markup.length + parsed.embeddedCss.length) * 2;
-                if (retainedText > 96 * 1024 * 1024)
-                    throw new ExportError('The book text exceeds the export size limit.');
+                retainText(markup.length + parsed.embeddedCss.length);
                 chapters.push({
                     ...parsed,
                     title: chapter.title || String(chapter.chapterUid),
@@ -163,41 +168,30 @@ export function createEbookExport({
                     queue.add(references, parsed.base),
                     wait(shardDelayMs(), signal).then(() => client.css(book, chapter)),
                 ]);
-                if (style.status !== 'ok') {
-                    chapterStyles.push(undefined);
-                    done = chapters.length;
-                    onStateChange();
-                    continue;
-                }
-                const cachedStyle = stylesheetCache.get(style.css, parsed.base);
-                if (cachedStyle !== undefined) {
-                    chapterStyles.push(cachedStyle);
-                    done = chapters.length;
-                    onStateChange();
-                    continue;
-                }
-                const styleReferences: ResourceReference[] = [];
-                const css = rewriteCss(
-                    style.css,
-                    (value, kind) => {
-                        const url = resourceURL(value, parsed.base);
-                        if (!url) styleReferences.push({ value, kind });
-                        return url;
-                    },
-                    false,
-                    (value, kind) => styleReferences.push({ value, kind }),
-                );
-                await queue.add(styleReferences, parsed.base);
-                let index = stylesheetIndices.get(css);
-                if (index === undefined) {
-                    retainedText += css.length * 2;
-                    if (retainedText > 96 * 1024 * 1024)
-                        throw new ExportError('The book text exceeds the export size limit.');
-                    index = stylesheetIndices.size;
-                    stylesheetIndices.set(css, index);
+                let index =
+                    style.status === 'ok' ? stylesheetCache.get(style.css, parsed.base) : undefined;
+                if (style.status === 'ok' && index === undefined) {
+                    const styleReferences: ResourceReference[] = [];
+                    const css = rewriteCss(
+                        style.css,
+                        (value, kind) => {
+                            const url = resourceURL(value, parsed.base);
+                            if (!url) styleReferences.push({ value, kind });
+                            return url;
+                        },
+                        false,
+                        (value, kind) => styleReferences.push({ value, kind }),
+                    );
+                    await queue.add(styleReferences, parsed.base);
+                    index = stylesheetIndices.get(css);
+                    if (index === undefined) {
+                        retainText(css.length);
+                        index = stylesheetIndices.size;
+                        stylesheetIndices.set(css, index);
+                    }
+                    stylesheetCache.set(style.css, parsed.base, index);
                 }
                 chapterStyles.push(index);
-                stylesheetCache.set(style.css, parsed.base, index);
                 done = chapters.length;
                 onStateChange();
             }
@@ -273,8 +267,7 @@ export function createEbookExport({
                 );
                 if (index % 16 === 15) await yieldTask(signal);
             }
-            const { assets, unavailable, omitted, rateLimited, permissionDenied, redirected, failures } =
-                queue.takeResult(usedPaths);
+            const { assets, unavailable, omitted, rateLimited, failures } = queue.takeResult(usedPaths);
             const chapterLanguages = new Set(
                 chapters.map(({ language }) => language).filter(Boolean),
             );
@@ -321,10 +314,10 @@ export function createEbookExport({
                 failures.policy ? failures.policy + ' were blocked by resource policy.' : '',
                 failures.unavailable ? failures.unavailable + ' could not be retrieved.' : '',
                 omitted ? 'Some unsupported resource references were removed.' : '',
-                permissionDenied
+                failures.permission
                     ? 'Grant BookExport access to the resource websites in Safari Settings, then retry.'
                     : '',
-                redirected ? 'Some resource redirects were blocked.' : '',
+                failures.redirect ? 'Some resource redirects were blocked.' : '',
                 rateLimited ? 'Resource downloads stopped after a server rate limit.' : '',
             ]
                 .filter(Boolean)

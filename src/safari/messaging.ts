@@ -1,5 +1,5 @@
 import type { Port } from './browser.ts';
-import { createResourceMessages, fetchResourceByMessage } from './messages.ts';
+import { createResourceMessages, fetchResourceByMessage, fetchTransfer } from './messages.ts';
 import {
     downloadResource,
     resourceRequest,
@@ -8,13 +8,7 @@ import {
     type ResourceResponse,
 } from '../resource.ts';
 
-import {
-    chunkSize,
-    readTransferChunk,
-    readTransferHeader,
-    sessionTimeout,
-    transferTimeout,
-} from './transfer.ts';
+import { chunkSize, sessionTimeout } from './transfer.ts';
 
 import { createTransferBudget, type TransferBudget } from './budget.ts';
 
@@ -81,77 +75,57 @@ export function serveResource(
     port.onMessage.addListener(receive);
 }
 
-export function receiveResource(
+export async function receiveResource(
     port: Port,
     url: string,
     limit: number,
     signal: AbortSignal,
     onTransportFailure?: () => void,
 ): Promise<ResourceResponse> {
-    return new Promise((resolve, reject) => {
-        let bytes: Uint8Array<ArrayBuffer> | undefined;
-        let offset = 0;
-        let settled = false;
-        const timeout = setTimeout(() => {
-            if (!settled) onTransportFailure?.();
-            finish({ status: 'timeout' });
-        }, transferTimeout);
+    let pending: ReturnType<typeof Promise.withResolvers<unknown>> | undefined;
+    let disconnected = false;
 
-        function cleanup() {
-            if (settled) return false;
-            settled = true;
-            clearTimeout(timeout);
-            signal.removeEventListener('abort', cancel);
-            port.onMessage.removeListener(receive);
-            port.onDisconnect.removeListener(unavailable);
-            bytes = undefined;
-            disconnect(port);
-            return true;
+    function receive(message: unknown) {
+        pending?.resolve(message);
+        pending = undefined;
+    }
+
+    function unavailable() {
+        disconnected = true;
+        pending?.reject(new Error('Resource port disconnected.'));
+        pending = undefined;
+    }
+
+    function request(message: unknown) {
+        if (disconnected) return Promise.reject(new Error('Resource port disconnected.'));
+        const reply = Promise.withResolvers<unknown>();
+        pending = reply;
+        try {
+            port.postMessage(message);
+        } catch (error) {
+            pending = undefined;
+            reply.reject(error);
         }
+        return reply.promise;
+    }
 
-        function finish(result: ResourceResponse) {
-            if (cleanup()) resolve(result);
-        }
-
-        function cancel() {
-            if (cleanup()) reject(signal.reason);
-        }
-
-        function unavailable() {
-            if (!settled) onTransportFailure?.();
-            finish({ status: 'unavailable' });
-        }
-
-        function post(message: unknown) {
-            try {
-                port.postMessage(message);
-            } catch {
-                unavailable();
-            }
-        }
-
-        function receive(message: unknown) {
-            if (settled) return;
-            if (!bytes) {
-                const header = readTransferHeader(message, limit);
-                if (header.status !== 'downloaded' || !header.data.length) return finish(header);
-                bytes = header.data;
-            } else {
-                const next = readTransferChunk(bytes, offset, message);
-                if (next === undefined) return finish({ status: 'unavailable' });
-                offset = next;
-                if (offset === bytes.length) return finish({ status: 'downloaded', data: bytes });
-            }
-            post('next');
-        }
-
-        port.onMessage.addListener(receive);
-        port.onDisconnect.addListener(unavailable);
-        signal.addEventListener('abort', cancel, { once: true });
-        if (signal.aborted) cancel();
-        else if (!validResourceLimit(limit)) finish({ status: 'limit' });
-        else post({ url, limit });
-    });
+    port.onMessage.addListener(receive);
+    port.onDisconnect.addListener(unavailable);
+    try {
+        return await fetchTransfer(
+            (action, fields) => request(action === 'start' ? fields : 'next'),
+            () => disconnect(port),
+            url,
+            limit,
+            signal,
+            onTransportFailure,
+        );
+    } finally {
+        port.onMessage.removeListener(receive);
+        port.onDisconnect.removeListener(unavailable);
+        pending = undefined;
+        disconnect(port);
+    }
 }
 
 export function createResourceFetcher(

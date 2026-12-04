@@ -188,9 +188,13 @@ export function createAssetQueue(
         if (asset && matchesKind(asset.mediaType, kind)) return '../' + asset.href;
     }
 
-    function path(value: string, base: string, kind?: ResourceKind) {
+    function lookup(value: string, base: string) {
         const url = resourceURL(value, base);
-        return assetPath(url ? jobs.get(url) : undefined, kind);
+        return url ? jobs.get(url) : undefined;
+    }
+
+    function path(value: string, base: string, kind?: ResourceKind) {
+        return assetPath(lookup(value, base), kind);
     }
 
     function result(usedPaths?: ReadonlySet<string>) {
@@ -220,10 +224,14 @@ export function createAssetQueue(
         };
     }
 
-    function discardUnused(usedPaths: ReadonlySet<string>) {
+    type Released = Map<Job, Pick<EpubAsset, 'href' | 'mediaType'>>;
+
+    function discardUnused(usedPaths: ReadonlySet<string>, released?: Released) {
         for (const job of jobs.values())
             if (job.asset && !usedPaths.has('../' + job.asset.href)) {
-                retained -= job.asset.data.length;
+                const { href, mediaType, data } = job.asset;
+                released?.set(job, { href, mediaType });
+                retained -= data.length;
                 delete job.asset;
             }
     }
@@ -231,6 +239,18 @@ export function createAssetQueue(
     async function recoverBudget(
         scan: (resolve: typeof path, use: (path: string) => void) => void | Promise<void>,
     ) {
+        async function collect(resolve: typeof path) {
+            const used = new Set<string>();
+            await scan(resolve, (href) => used.add(href));
+            return used;
+        }
+
+        async function retry(job: Job, limit: number) {
+            await wait(resourceDelayMs(), signal);
+            await download(job, limit);
+            signal.throwIfAborted();
+        }
+
         for (let pass = 0; pass < 2; pass++) {
             signal.throwIfAborted();
             if (rateLimited) return;
@@ -240,30 +260,19 @@ export function createAssetQueue(
                 )
             )
                 return;
-            const used = new Set<string>();
-            await scan(
-                (value, base, kind) => {
-                    const url = resourceURL(value, base);
-                    const job = url ? jobs.get(url) : undefined;
-                    if (job && job.status === 'limit' && job.limitedAt !== undefined)
-                        return '../pending/' + job.index;
-                    return assetPath(job, kind);
-                },
-                (href) => used.add(href),
-            );
+            const used = await collect((value, base, kind) => {
+                const job = lookup(value, base);
+                if (job && job.status === 'limit' && job.limitedAt !== undefined)
+                    return '../pending/' + job.index;
+                return assetPath(job, kind);
+            });
             signal.throwIfAborted();
             const before = retained;
             discardUnused(used);
-            const released = new Map<Job, { href: string; mediaType: string }>();
+            const released: Released = new Map();
             if (retained === before) {
-                const actual = new Set<string>();
-                await scan(path, (href) => actual.add(href));
-                for (const job of jobs.values()) {
-                    if (job.asset && !actual.has('../' + job.asset.href))
-                        released.set(job, { href: job.asset.href, mediaType: job.asset.mediaType });
-                }
+                discardUnused(await collect(path), released);
                 if (!released.size) return;
-                discardUnused(actual);
             }
             let retried = false;
             for (const job of jobs.values()) {
@@ -276,24 +285,17 @@ export function createAssetQueue(
                     !used.has('../pending/' + job.index)
                 )
                     continue;
-                await wait(resourceDelayMs(), signal);
-                await download(job, limit);
-                signal.throwIfAborted();
+                await retry(job, limit);
                 retried = true;
             }
             if (released.size) {
-                const restored = new Set<string>();
-                await scan(
-                    (value, base, kind) => {
-                        const url = resourceURL(value, base);
-                        const job = url ? jobs.get(url) : undefined;
-                        const previous = job && released.get(job);
-                        if (previous && matchesKind(previous.mediaType, kind))
-                            return '../' + previous.href;
-                        return assetPath(job, kind);
-                    },
-                    (href) => restored.add(href),
-                );
+                const restored = await collect((value, base, kind) => {
+                    const job = lookup(value, base);
+                    const previous = job && released.get(job);
+                    if (previous && matchesKind(previous.mediaType, kind))
+                        return '../' + previous.href;
+                    return assetPath(job, kind);
+                });
                 discardUnused(restored);
                 for (const [job, previous] of released) {
                     if (!restored.has('../' + previous.href)) continue;
@@ -306,9 +308,7 @@ export function createAssetQueue(
                         job.status = 'limit';
                         continue;
                     }
-                    await wait(resourceDelayMs(), signal);
-                    await download(job, limit);
-                    signal.throwIfAborted();
+                    await retry(job, limit);
                 }
             }
             if (rateLimited || !retried) return;

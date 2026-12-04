@@ -10,7 +10,8 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Optimizations
 
-- Share background resource session handling across both Safari messaging transports.
+- Share resource session handling, chunk validation, and cancellation across both Safari messaging transports.
+- Reuse resource budget recovery and chapter stylesheet processing logic.
 
 ### Fixes
 
