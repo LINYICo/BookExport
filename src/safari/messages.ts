@@ -16,7 +16,7 @@ import { createTransferBudget, type TransferBudget } from './budget.ts';
 
 export const resourceMessage = 'book-resource-message';
 
-export function resourceSessionId(value: unknown) {
+function resourceSessionId(value: unknown) {
     if (
         value &&
         typeof value === 'object' &&
@@ -116,8 +116,6 @@ export async function fetchResourceByMessage(
     url: string,
     limit: number,
     signal: AbortSignal,
-    onTransportFailure?: () => void,
-    disconnect?: () => void,
 ): Promise<ResourceResponse> {
     signal.throwIfAborted();
     if (!validResourceLimit(limit)) return { status: 'limit' };
@@ -156,18 +154,14 @@ export async function fetchResourceByMessage(
         return { status: 'downloaded', data };
     } catch {
         signal.throwIfAborted();
-        onTransportFailure?.();
         return { status: timeout.signal.aborted ? 'timeout' : 'unavailable' };
     } finally {
         clearTimeout(timer);
         abort.removeEventListener('abort', cancel);
         if (!complete) {
-            if (disconnect) disconnect();
-            else {
-                try {
-                    void send({ type: resourceMessage, id, action: 'cancel' }).catch(() => {});
-                } catch {}
-            }
+            try {
+                void send({ type: resourceMessage, id, action: 'cancel' }).catch(() => {});
+            } catch {}
         }
     }
 }

@@ -1,9 +1,7 @@
-import { resourcePort, serveResource } from './safari/messaging.ts';
 import { authorizedFetch, isReaderSender, readerOrigin } from './safari/authorization.ts';
 import { createResourceMessages, resourceMessage } from './safari/messages.ts';
 import { resourceOrigins } from './resource.ts';
 
-import { createTransferBudget } from './safari/budget.ts';
 import {
     archiveAuthorize,
     archiveConnect,
@@ -12,9 +10,8 @@ import {
     archiveTicket,
 } from './safari/archive.ts';
 
-const budget = createTransferBudget();
 const fetchAsset = authorizedFetch((permissions) => browser.permissions.contains(permissions));
-const handleResourceMessage = createResourceMessages(fetchAsset, budget);
+const handleResourceMessage = createResourceMessages(fetchAsset);
 const archiveTickets = new Map<string, { tab: number; expires: number }>();
 
 browser.action.onClicked.addListener((tab) => {
@@ -30,14 +27,6 @@ browser.action.onClicked.addListener((tab) => {
         .catch((error: unknown) =>
             console.debug('[BookExport] Could not open the download panel', error),
         );
-});
-
-browser.runtime.onConnect.addListener((port) => {
-    if (port.name !== resourcePort || !isReaderSender(port.sender, browser.runtime.id)) {
-        port.disconnect();
-        return;
-    }
-    serveResource(port, fetchAsset, budget);
 });
 
 browser.runtime.onMessage.addListener((message, sender, respond) => {

@@ -16,15 +16,6 @@ interface Tab {
     url?: string;
 }
 
-export interface Port {
-    name: string;
-    sender?: MessageSender;
-    onMessage: ExtensionEvent<[unknown]>;
-    onDisconnect: ExtensionEvent<[]>;
-    postMessage(message: unknown): void;
-    disconnect(): void;
-}
-
 declare global {
     const browser: {
         action: {
@@ -37,8 +28,6 @@ declare global {
         runtime: {
             id: string;
             getURL(path: string): string;
-            connect(options: { name: string }): Port;
-            onConnect: ExtensionEvent<[Port]>;
             sendMessage(message: unknown): Promise<unknown>;
             onMessage: {
                 addListener(

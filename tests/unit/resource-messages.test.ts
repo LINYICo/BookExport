@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { test } from 'bun:test';
+import { jest, test } from 'bun:test';
 import { imageSource } from '../../src/resource.ts';
 import { authorizedFetch, isReaderSender } from '../../src/safari/authorization.ts';
 import { createResourceMessages, fetchResourceByMessage } from '../../src/safari/messages.ts';
 import { createTransferBudget } from '../../src/safari/budget.ts';
-import { chunkSize, transferOverhead } from '../../src/safari/transfer.ts';
+import { chunkSize, transferOverhead, transferTimeout } from '../../src/safari/transfer.ts';
 
 const url = 'https://res.weread.qq.com/wrepub/image?token=fixture';
 
@@ -78,7 +78,7 @@ test('missing resource permission prevents fetch and identifies the exact origin
     assert.equal(calls, 0);
 });
 
-test('request reply fallback transfers the same bytes in bounded chunks', async () => {
+test('resource messages transfers the same bytes in bounded chunks', async () => {
     const data = Uint8Array.from({ length: chunkSize + 7 }, (_, i) => i % 251);
     const handle = createResourceMessages(async () => ({ status: 'downloaded', data }));
     let chunks = 0;
@@ -100,7 +100,7 @@ test('request reply fallback transfers the same bytes in bounded chunks', async 
     assert.equal(chunks, 2);
 });
 
-test('request reply fallback preserves resource failures and does not retry', async () => {
+test('resource messages preserves resource failures and does not retry', async () => {
     let calls = 0;
     const handle = createResourceMessages(async () => {
         calls++;
@@ -215,4 +215,58 @@ test('cancelled message transfers retain shared reservations until the fetch set
     const release = budget.reserve(100);
     assert.ok(release);
     release();
+});
+
+test('resource messages time out and cancel a stalled fetch', async () => {
+    jest.useFakeTimers();
+    try {
+        let backgroundSignal: AbortSignal | undefined;
+        const handle = createResourceMessages(async (_url, _limit, signal) => {
+            backgroundSignal = signal;
+            return new Promise((resolve) =>
+                signal.addEventListener('abort', () => resolve({ status: 'cancelled' }), {
+                    once: true,
+                }),
+            );
+        });
+        const result = fetchResourceByMessage(
+            (message) => handle(message, 'reader'),
+            url,
+            100,
+            new AbortController().signal,
+        );
+        jest.advanceTimersByTime(transferTimeout);
+        assert.deepEqual(await result, { status: 'timeout' });
+        assert.equal(backgroundSignal?.aborted, true);
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
+test('invalid limits and an already cancelled request never send a message', async () => {
+    let calls = 0;
+    const send = async () => {
+        calls++;
+    };
+    const controller = new AbortController();
+    assert.deepEqual(await fetchResourceByMessage(send, url, 0, controller.signal), {
+        status: 'limit',
+    });
+    controller.abort();
+    await assert.rejects(fetchResourceByMessage(send, url, 100, controller.signal), {
+        name: 'AbortError',
+    });
+    assert.equal(calls, 0);
+});
+
+test('resource message failures do not leave a pending download', async () => {
+    const result = await fetchResourceByMessage(
+        async () => {
+            throw new Error('Background disconnected.');
+        },
+        url,
+        100,
+        new AbortController().signal,
+    );
+    assert.deepEqual(result, { status: 'unavailable' });
 });

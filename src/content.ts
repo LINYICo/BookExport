@@ -1,7 +1,7 @@
 import { createArchiveBuilder } from './epub/worker-client.ts';
 import { createEbookExport } from './export.ts';
 import { connectArchiveFrame } from './safari/archive-client.ts';
-import { createResourceFetcher } from './safari/messaging.ts';
+import { fetchResourceByMessage } from './safari/messages.ts';
 import { transferOverhead } from './safari/transfer.ts';
 import { createDownloadPanel } from './ui/panel.ts';
 
@@ -41,7 +41,13 @@ browser.runtime.onMessage.addListener((message, sender) => {
         if (!exporter) {
             const task = createEbookExport({
                 win: window,
-                fetchAsset: createResourceFetcher(),
+                fetchAsset: (url, limit, signal) =>
+                    fetchResourceByMessage(
+                        (message) => browser.runtime.sendMessage(message),
+                        url,
+                        limit,
+                        signal,
+                    ),
                 archiveBuilder: createArchiveBuilder(connectArchiveFrame),
                 resourceTransferOverhead: transferOverhead,
                 onStateChange: () => {

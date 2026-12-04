@@ -58,7 +58,7 @@ flowchart TD
     Blob --> Downloads
 ```
 
-The export pipeline overlaps resource downloads with chapter retrieval, deduplicates shared resources, and keeps chapter and resource staging within memory budgets. Both background messaging transports share a transfer budget.
+The export pipeline overlaps resource downloads with chapter retrieval, deduplicates shared resources, and keeps chapter and resource staging within memory budgets. A single request-reply resource transport uses a shared transfer budget across readers.
 
 An extension-origin frame starts the dedicated archive worker. The frame authorizes and transfers the message channel to the worker. The reader sends one ZIP entry at a time directly to the worker. The worker streams the ZIP into extension-origin OPFS, reads the completed archive, and removes its temporary file. File locks let later exports reclaim abandoned archives while preserving active ones. Compression stops when the output reaches the original entry size. If the frame, worker, or storage fails, the pipeline uses the in-memory Blob writer.
 
