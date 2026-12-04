@@ -28,6 +28,8 @@ if (
 const files = new Set([
     'LICENSE',
     'manifest.json',
+    'archive-frame.js',
+    'archive-worker.js',
     manifest.background.service_worker,
     ...manifest.content_scripts.flatMap(({ js }) => js),
     ...manifest.web_accessible_resources.flatMap(({ resources }) => resources),
@@ -36,7 +38,7 @@ const files = new Set([
 ]);
 for (const file of files) {
     if (
-        !/^(?:LICENSE|manifest\.json|(?:background|content|archive-worker)\.js|icons\/icon\d+\.png)$/.test(
+        !/^(?:LICENSE|manifest\.json|archive\.html|(?:background|content|archive-(?:frame|worker))\.js|icons\/icon\d+\.png)$/.test(
             file,
         )
     )

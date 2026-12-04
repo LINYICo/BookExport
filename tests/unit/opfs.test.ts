@@ -71,3 +71,34 @@ test('OPFS does not create a file for an already cancelled export', async () => 
     });
     assert.deepEqual(events, []);
 });
+
+test('OPFS reclaims abandoned archives without removing a concurrent export', async () => {
+    const abandoned = 'bookexport-11111111-1111-1111-1111-111111111111.epub';
+    const active = 'bookexport-22222222-2222-2222-2222-222222222222.epub';
+    const unrelated = 'bookexport-not-an-archive.epub';
+    const { root, events } = storage();
+    const removed: string[] = [];
+    root.values = async function* (): AsyncGenerator<FileSystemFileHandle, undefined> {
+        await Promise.resolve();
+        for (const name of [abandoned, active, unrelated])
+            yield { kind: 'file', name } as FileSystemFileHandle;
+        return undefined;
+    };
+    root.removeEntry = async (name) => {
+        await Promise.resolve();
+        removed.push(name);
+    };
+    const locks = {
+        async request(name: string, options: LockOptions, callback: LockGrantedCallback<unknown>) {
+            const lock =
+                name === active && options.ifAvailable ? null : { name, mode: 'exclusive' };
+            return callback(lock as Lock | null);
+        },
+    } as unknown as LockManager;
+    await writeOpfsArchive(root, entries(), Date.now(), new AbortController().signal, locks);
+    assert.equal(removed.length, 2);
+    assert.equal(removed[0], abandoned);
+    assert.match(removed[1] ?? '', /^bookexport-[\da-f-]{36}\.epub$/);
+    assert.notEqual(removed[1], active);
+    assert.deepEqual(events, ['create', 'close']);
+});

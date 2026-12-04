@@ -1,4 +1,4 @@
-import { isExtensionOrigin, readArchiveResponse, type ArchiveRequest } from './worker-protocol.ts';
+import { readArchiveResponse, type ArchiveRequest } from './worker-protocol.ts';
 import { buildZip, type ZipEntry } from './zip.ts';
 
 export type ArchiveBuilder = (
@@ -7,8 +7,13 @@ export type ArchiveBuilder = (
     signal?: AbortSignal,
 ) => Promise<Blob>;
 
+export interface ArchiveConnection {
+    port: Pick<MessagePort, 'onmessage' | 'onmessageerror' | 'postMessage'>;
+    close: () => void;
+}
+
 function archiveInWorker(
-    worker: Worker,
+    { port, close }: ArchiveConnection,
     entries: Iterator<ZipEntry>,
     now: number,
     signal?: AbortSignal,
@@ -19,17 +24,16 @@ function archiveInWorker(
         let ended = false;
         let failure: unknown;
         let timer: ReturnType<typeof setTimeout>;
-        const send = (message: ArchiveRequest) => worker.postMessage(message);
+        const send = (message: ArchiveRequest) => port.postMessage(message);
 
         function finish(error?: unknown, bytes?: ArrayBuffer) {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
             signal?.removeEventListener('abort', cancel);
-            worker.onmessage = null;
-            worker.onerror = null;
-            worker.onmessageerror = null;
-            worker.terminate();
+            port.onmessage = null;
+            port.onmessageerror = null;
+            close();
             try {
                 entries.return?.();
             } catch {}
@@ -61,9 +65,8 @@ function archiveInWorker(
             timer = setTimeout(() => stop(new Error('Archive worker timed out.')), ms);
         }
 
-        worker.onerror = () => finish(new Error('Archive worker is unavailable.'));
-        worker.onmessageerror = () => stop(new Error('Archive worker message is invalid.'));
-        worker.onmessage = ({ data: message }: MessageEvent<unknown>) => {
+        port.onmessageerror = () => stop(new Error('Archive worker message is invalid.'));
+        port.onmessage = ({ data: message }: MessageEvent<unknown>) => {
             if (settled) return;
             const data = readArchiveResponse(message);
             if (!data) stop(new Error('Archive worker message is invalid.'));
@@ -102,26 +105,28 @@ function archiveInWorker(
 }
 
 export function createArchiveBuilder(
-    workerURL: string,
-    createWorker: (url: string) => Worker = (url) => new Worker(url, { type: 'module' }),
+    connect: (signal?: AbortSignal) => ArchiveConnection | Promise<ArchiveConnection>,
 ): ArchiveBuilder {
-    let workerAvailable = isExtensionOrigin(URL.parse(workerURL)?.protocol ?? '');
+    let workerAvailable = true;
     return async (entries, now, signal) => {
         signal?.throwIfAborted();
         if (workerAvailable) {
             try {
-                const iterator = entries()[Symbol.iterator]();
-                let worker: Worker;
+                const connection = await connect(signal);
+                let iterator: Iterator<ZipEntry>;
                 try {
-                    worker = createWorker(workerURL);
+                    iterator = entries()[Symbol.iterator]();
                 } catch (error) {
-                    iterator.return?.();
+                    connection.close();
                     throw error;
                 }
-                return await archiveInWorker(worker, iterator, now, signal);
+                const archive = await archiveInWorker(connection, iterator, now, signal);
+                console.debug('[BookExport] Archived EPUB in extension storage.');
+                return archive;
             } catch {
                 signal?.throwIfAborted();
                 workerAvailable = false;
+                console.debug('[BookExport] Archive worker unavailable. Using memory.');
             }
         }
         return buildZip(entries(), now, signal);

@@ -81,13 +81,19 @@ export function parseChapter(
         )
         .forEach((element) => element.remove());
     for (const element of docBody.querySelectorAll('*')) {
-        if (element.localName === 'img' && element.namespaceURI === docBody.namespaceURI) {
+        const html = element.namespaceURI === docBody.namespaceURI;
+        if (html && element.localName === 'title') {
+            element.remove();
+            continue;
+        }
+        if (html && element.localName === 'img') {
             const source = imageSource(
                 element.getAttribute('src') ?? '',
                 element.getAttribute('data-src') ?? '',
                 base.href,
             );
             if (source) element.setAttribute('src', source);
+            element.removeAttribute('active');
         }
         for (const attribute of Array.from(element.attributes)) {
             const { name, value, namespaceURI, localName } = attribute;

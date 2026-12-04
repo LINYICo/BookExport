@@ -37,7 +37,13 @@ async function run(now: number) {
         if (!isExtensionOrigin(scope.location.protocol)) throw new Error('Invalid archive origin.');
         const root = await scope.navigator.storage.getDirectory();
         controller.signal.throwIfAborted();
-        const bytes = await writeOpfsArchive(root, entries(), now, controller.signal);
+        const bytes = await writeOpfsArchive(
+            root,
+            entries(),
+            now,
+            controller.signal,
+            scope.navigator.locks,
+        );
         scope.postMessage({ kind: 'done', bytes }, [bytes]);
     } catch {
         scope.postMessage({ kind: 'failed' });

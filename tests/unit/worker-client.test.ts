@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'bun:test';
-import { createArchiveBuilder } from '../../src/epub/worker-client.ts';
+import { createArchiveBuilder, type ArchiveConnection } from '../../src/epub/worker-client.ts';
 import {
     isExtensionOrigin,
     readArchiveRequest,
@@ -9,41 +9,24 @@ import {
 } from '../../src/epub/worker-protocol.ts';
 import { buildZip } from '../../src/epub/zip.ts';
 
-test('archive worker refuses website storage and preserves the Blob writer', async () => {
+test('archive worker refuses website storage', () => {
     assert.equal(isExtensionOrigin('https:'), false);
     assert.equal(isExtensionOrigin('safari-web-extension:'), true);
-    const entries = () => [
-        {
-            name: 'mimetype',
-            data: new TextEncoder().encode('application/epub+zip'),
-            compress: false,
-        },
-    ];
-    const now = Date.now();
-    const archive = await createArchiveBuilder('https://weread.qq.com/archive-worker.js')(
-        entries,
-        now,
-    );
-    const expected = await buildZip(entries(), now);
-    assert.deepEqual(
-        new Uint8Array(await archive.arrayBuffer()),
-        new Uint8Array(await expected.arrayBuffer()),
-    );
 });
 
 test('archive builder disables a failed worker for the reader session', async () => {
     let attempts = 0;
-    const builder = createArchiveBuilder(
-        'safari-web-extension://bookexport/archive-worker.js',
-        () => {
-            attempts++;
-            throw new Error('Worker unavailable');
-        },
-    );
+    const builder = createArchiveBuilder(() => {
+        attempts++;
+        throw new Error('Worker unavailable');
+    });
     const entries = () => [
         { name: 'mimetype', data: new TextEncoder().encode('application/epub+zip') },
     ];
-    await builder(entries, Date.now());
+    const now = Date.now();
+    const archive = await builder(entries, now);
+    const expected = await buildZip(entries(), now);
+    assert.deepEqual(await archive.arrayBuffer(), await expected.arrayBuffer());
     await builder(entries, Date.now());
     assert.equal(attempts, 1);
 });
@@ -60,7 +43,6 @@ test('archive protocol rejects malformed requests and responses', () => {
 
 class MockWorker {
     onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
-    onerror = null;
     onmessageerror = null;
     terminated = false;
     private readonly handle: (message: ArchiveRequest, worker: MockWorker) => void;
@@ -74,8 +56,13 @@ class MockWorker {
     emit(data: unknown) {
         this.onmessage?.(new MessageEvent('message', { data }));
     }
-    terminate() {
-        this.terminated = true;
+    connect(): ArchiveConnection {
+        return {
+            port: this,
+            close: () => {
+                this.terminated = true;
+            },
+        };
     }
 }
 
@@ -84,10 +71,7 @@ test('archive worker rejects completion before all entries and falls back', asyn
         if (message.kind === 'start') sender.emit({ kind: 'done', bytes: new ArrayBuffer(22) });
         else if (message.kind === 'cancel') sender.emit({ kind: 'failed' });
     });
-    const builder = createArchiveBuilder(
-        'safari-web-extension://bookexport/archive-worker.js',
-        () => worker as unknown as Worker,
-    );
+    const builder = createArchiveBuilder(() => worker.connect());
     const entries = () => [{ name: 'chapter.xhtml', data: new Uint8Array([1]) }];
     const now = Date.now();
     const archive = await builder(entries, now);
@@ -105,10 +89,7 @@ test('archive cancellation rejects a late successful response without fallback',
         else if (message.kind === 'cancel')
             sender.emit({ kind: 'done', bytes: new ArrayBuffer(22) });
     });
-    const builder = createArchiveBuilder(
-        'safari-web-extension://bookexport/archive-worker.js',
-        () => worker as unknown as Worker,
-    );
+    const builder = createArchiveBuilder(() => worker.connect());
     await assert.rejects(
         builder(
             () => {

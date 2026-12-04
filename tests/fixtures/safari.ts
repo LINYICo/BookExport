@@ -111,7 +111,7 @@ export async function buildFixture() {
         'Text/first.xhtml',
     );
     const next = parseChapter(
-        '<html xmlns="http://www.w3.org/1999/xhtml"><body><p id="chapter-start">Second chapter.</p></body></html>',
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><title>Reader metadata</title><p id="chapter-start">Second chapter.</p><img src="../images/shared.png" alt="" active="true"/><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>Figure title</title><circle cx="5" cy="5" r="4"/></svg></body></html>',
         readerUrl,
         undefined,
         'Text/second.xhtml',
@@ -138,17 +138,26 @@ export async function buildFixture() {
     ];
     const resolve = (value: string) =>
         value.includes('shared.png') ? '../images/shared.png' : undefined;
-    const prepared = prepareChapter({
-        parser: new DOMParser(),
-        serializer,
-        chapter: chapters[0]!,
-        index: 0,
-        chapters,
-        documents: chapterIndex(chapters),
-        resolve,
-        use: () => {},
-    });
-    const { source } = prepared;
+    const documents = chapterIndex(chapters);
+    const prepared = chapters.map((chapter, index) =>
+        prepareChapter({
+            parser: new DOMParser(),
+            serializer,
+            chapter,
+            index,
+            chapters,
+            documents,
+            resolve,
+            use: () => {},
+        }),
+    );
+    const { source } = prepared[0]!;
+    check(
+        next.body.querySelectorAll('title').length === 1 &&
+            next.body.querySelector('svg title')?.textContent === 'Figure title' &&
+            !next.body.querySelector('img')?.hasAttribute('active'),
+        'Chapter sanitation must remove reader metadata and preserve the SVG title',
+    );
     if (!source.includes('Illustration') || source.includes('<script'))
         throw new Error('Chapter sanitation failed');
     check(
@@ -201,10 +210,7 @@ export async function buildFixture() {
     const epub = await buildEpub({
         title: 'Safari Fixture',
         language: 'en-US',
-        chapters: [
-            prepared,
-            { title: 'Second chapter', source: next.body.innerHTML, parent: 0, stylesheet: 1 },
-        ],
+        chapters: [prepared[0]!, { ...prepared[1]!, parent: 0, stylesheet: 1 }],
         stylesheets: [css, ''],
         assets: [{ href: 'images/shared.png', mediaType: 'image/png', data: png }],
         now: Date.now(),

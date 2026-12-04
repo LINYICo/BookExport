@@ -50,7 +50,8 @@ flowchart TD
     Export <-->|Bounded resource messages| Background
     Background -->|Authorized HTTPS requests| CDN["Resource hosts"]
     Export --> EPUB["EPUB preparation"]
-    EPUB --> Worker["Archive worker"]
+    EPUB --> Frame["Extension archive frame"]
+    Frame --> Worker["Archive worker"]
     Worker --> OPFS["Extension OPFS"]
     OPFS --> Downloads["Safari Downloads"]
     EPUB -->|Fallback| Blob["Memory archive"]
@@ -59,7 +60,7 @@ flowchart TD
 
 The export pipeline overlaps resource downloads with chapter retrieval, deduplicates shared resources, and keeps chapter and resource staging within memory budgets. Both background messaging transports share a transfer budget.
 
-Packaging attempts to stream ZIP entries into extension-origin OPFS through a dedicated worker. Compression stops when its output cannot be smaller than the original entry. If the worker or storage fails, the pipeline uses the in-memory Blob writer. The OPFS path reads the completed archive before removing its temporary file. Installed Safari acceptance remains necessary to verify this path.
+An extension-origin frame starts the dedicated archive worker. The reader sends one ZIP entry at a time through an authenticated message channel, and the frame transfers entry buffers to the worker. The worker streams the ZIP into extension-origin OPFS, reads the completed archive, and removes its temporary file. File locks let later exports reclaim abandoned archives while preserving active ones. Compression stops when the output reaches the original entry size. If the frame, worker, or storage fails, the pipeline uses the in-memory Blob writer.
 
 ## Project structure
 
@@ -68,6 +69,7 @@ Packaging attempts to stream ZIP entries into extension-origin OPFS through a de
 ├── public/                Manifest and icons
 ├── scripts/               Development and release tools
 ├── src/
+│   ├── archive-frame.ts   Extension-origin archive transport
 │   ├── archive-worker.ts  OPFS archive worker
 │   ├── background.ts      Toolbar and resource authorization
 │   ├── content.ts         Reader and panel lifecycle

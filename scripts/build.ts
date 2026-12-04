@@ -34,11 +34,17 @@ async function syncIcons() {
 }
 
 const syncLicense = () => cp('LICENSE', join(output, 'LICENSE'));
+const syncArchiveFrame = () => cp('public/archive.html', join(output, 'archive.html'));
 
 await rm(output, { recursive: true, force: true });
 try {
     await mkdir(output, { recursive: true });
-    const results = await Promise.allSettled([syncManifest(), syncIcons(), syncLicense()]);
+    const results = await Promise.allSettled([
+        syncManifest(),
+        syncIcons(),
+        syncLicense(),
+        syncArchiveFrame(),
+    ]);
     for (const result of results) {
         if (result.status === 'rejected') throw result.reason;
     }
@@ -58,7 +64,9 @@ if (process.argv.includes('--watch')) {
         if (!name) {
             scheduleSync(syncManifest);
             scheduleSync(syncIcons);
+            scheduleSync(syncArchiveFrame);
         } else if (name === 'manifest.json') scheduleSync(syncManifest);
+        else if (name === 'archive.html') scheduleSync(syncArchiveFrame);
         else if (basename(name) !== '.DS_Store' && (name === 'icons' || name.startsWith('icons/')))
             scheduleSync(syncIcons);
     });

@@ -1,7 +1,7 @@
 {
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
-        "lib": ["ES2025", "ESNext.TypedArrays", "ESNext.Disposable", "DOM"],
+        "lib": ["ES2025", "ESNext.TypedArrays", "ESNext.Disposable", "DOM", "DOM.AsyncIterable"],
         "types": ["bun", "node"]
     },
     "include": ["tests", "scripts", "rolldown.config.ts"]

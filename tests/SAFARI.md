@@ -23,7 +23,7 @@ Follow the [installation and usage instructions](../README.md#installation). Tes
 - Short, illustrated, and chapter-styled books. Open the downloaded EPUB in Apple Books, run `epubcheck --failonwarnings book.epub`, and compare chapters, navigation, links, illustrations, and typography.
 - Granted and denied website permissions, original CDN URLs, missing resources, blocked redirects, rate limits, and expired sessions.
 - Panel reopening, cancellation in each export stage, retry, reader navigation, and absence of unexpected downloads.
-- Archive worker startup, extension-origin OPFS isolation, successful writes, quota failure, cancellation, temporary file cleanup, and Blob fallback. Inspect which path runs with Web Inspector, including cancellation during storage initialization, compression, and completion.
+- Archive worker startup, extension-origin OPFS isolation, successful writes, quota failure, cancellation, temporary file cleanup, and Blob fallback. Check the reader's Web Inspector console for the archive path. Inspect cancellation during storage initialization, compression, and completion.
 - Background worker suspension or disconnection, message fallback, cancellation of pending transfers, and subsequent successful exports.
 
 ## Performance validation
@@ -33,3 +33,14 @@ Compare the same book and environment before and after changes. Record the commi
 Use Web Inspector with an image-heavy book and simultaneous exports in two tabs. Verify pacing, concurrency, reservations, deduplication, fallback, and resource release. Keep signed URLs, cookies, and other private data out of logs.
 
 Report smoke test and installed extension results separately from CI. Complete both before publishing unless the release owner explicitly accepts incomplete browser validation.
+
+## 0.6.0 local validation
+
+Tested on macOS 27.2.1, Safari 27.2 (22625.2.8.11.9), Bun 1.4.5, and EPUBCheck 5.4.0 on December 4, 2026. Safari WebDriver timed out while opening an automation session. The same fixture ran in a regular Safari tab against a loopback server, and its EPUB passed EPUBCheck with warnings treated as failures.
+
+- An illustrated 19-chapter export passed EPUBCheck and opened in Apple Books. Checked chapter navigation, text, and a rendered chart. All 100 images matched the baseline export byte for byte.
+- A simultaneous 50-chapter export passed EPUBCheck. Safari reported 34 unavailable resources and blocked redirects.
+- A concurrent 31-chapter reader went blank before it produced a file. The 0.6.0 build exported that book from a fresh foreground tab with 29 resources and no EPUBCheck warnings.
+- Safari showed cancellation within 460 ms in a second tab. A forced worker termination left one OPFS file. The next archive reclaimed it and preserved a separate file protected by an active lock.
+
+For the 19-chapter sample, measure from **Download EPUB** to the file creation timestamp in Safari Downloads. The `16d6c92` Blob fallback run took about 95 seconds and produced 6,578,515 bytes. The extension-origin OPFS run took about 98 seconds and produced 6,578,228 bytes. Both runs used the same Safari session and default request pacing. Chapter delays vary by design, and one run per build gives no estimate of timing variability.
