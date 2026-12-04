@@ -24,7 +24,7 @@ export interface Book {
 
 function record(value: unknown): Record<string, unknown> {
     return value !== null && typeof value === 'object'
-        ? Object.fromEntries(Object.entries(value))
+        ? (value as Record<string, unknown>)
         : {};
 }
 
@@ -183,6 +183,8 @@ export function createWeReadClient(
     retryDelays: number[],
     shardDelay: () => number,
 ) {
+    const decoder = new TextDecoder();
+
     async function request(url: string, body?: object) {
         signal.throwIfAborted();
         const deadline = AbortSignal.timeout(requestTimeoutMs);
@@ -227,9 +229,7 @@ export function createWeReadClient(
                 }
                 throw new ExportError('WeRead request failed with HTTP ' + response.status + '.');
             }
-            return new TextDecoder().decode(
-                await readBounded(response, 16 * 1024 * 1024, requestSignal),
-            );
+            return decoder.decode(await readBounded(response, 16 * 1024 * 1024, requestSignal));
         } catch (error) {
             signal.throwIfAborted();
             if (error instanceof ByteLimitError)

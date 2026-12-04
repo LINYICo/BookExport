@@ -253,17 +253,10 @@ export function createAssetQueue(
 
         for (let pass = 0; pass < 2; pass++) {
             signal.throwIfAborted();
-            const maximum = allowance(budget);
-            if (
-                rateLimited ||
-                !jobs.values().some(
-                    (job) => job.limitedAt !== undefined && job.limitedAt < maximum,
-                )
-            )
-                return;
+            if (rateLimited || !jobs.values().some((job) => job.limitedAt !== undefined)) return;
             const used = await collect((value, base, kind) => {
                 const job = lookup(value, base);
-                if (job && job.status === 'limit' && job.limitedAt !== undefined)
+                if (job?.limitedAt !== undefined)
                     return '../pending/' + job.index;
                 return assetPath(job, kind);
             });
@@ -280,11 +273,7 @@ export function createAssetQueue(
                 if (rateLimited) break;
                 if (job.limitedAt === undefined) continue;
                 const limit = allowance(budget - retained);
-                if (
-                    limit <= job.limitedAt ||
-                    !used.has('../pending/' + job.index)
-                )
-                    continue;
+                if (limit <= job.limitedAt || !used.has('../pending/' + job.index)) continue;
                 await retry(job, limit);
                 retried = true;
             }

@@ -135,6 +135,7 @@ export function createEbookExport({
                     throw new ExportError('The book text exceeds the export size limit.');
             }
             const stylesheetIndices = new Map<string, number>();
+            const resourceStyles = new Set<number>();
             const stylesheetCache = createStylesheetCache();
             total = catalog.length;
             update({ stage: 'chapters', message: 'Downloading chapters' });
@@ -212,6 +213,7 @@ export function createEbookExport({
                         index = stylesheetIndices.size;
                         stylesheetIndices.set(css, index);
                     }
+                    if (styleReferences.length) resourceStyles.add(index);
                     stylesheetCache.set(style.css, hasReferences ? parsed.base : '', index);
                 }
                 current.stylesheet = index;
@@ -245,6 +247,7 @@ export function createEbookExport({
                     if (index % 16 === 0) await yieldTask(signal);
                 }
                 for (const [css, index] of stylesheetIndices) {
+                    if (!resourceStyles.has(index)) continue;
                     signal.throwIfAborted();
                     rewriteCss(css, (value, kind) => resolve(value, readerUrl, kind), false, use);
                     if (index % 16 === 15) await yieldTask(signal);
@@ -282,12 +285,14 @@ export function createEbookExport({
             for (const [css, index] of stylesheetIndices) {
                 signal.throwIfAborted();
                 stylesheets.push(
-                    rewriteCss(
-                        css,
-                        (value, kind) => queue.path(value, readerUrl, kind),
-                        false,
-                        use,
-                    ),
+                    resourceStyles.has(index)
+                        ? rewriteCss(
+                              css,
+                              (value, kind) => queue.path(value, readerUrl, kind),
+                              false,
+                              use,
+                          )
+                        : css,
                 );
                 if (index % 16 === 15) await yieldTask(signal);
             }
@@ -302,6 +307,7 @@ export function createEbookExport({
                 'und';
             chapters.length = 0;
             stylesheetIndices.clear();
+            resourceStyles.clear();
             documents.clear();
             parentIndices.clear();
             const archive = await buildEpub({

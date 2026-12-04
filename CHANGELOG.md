@@ -12,6 +12,8 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 - Skip budget recovery scans when no resource can receive a larger allowance.
 - Use lazy iteration for resource kinds and chapter headings.
+- Avoid rewriting already normalized stylesheets without resource references during packaging.
+- Reuse the reader response decoder and avoid copying parsed metadata.
 - Hash complete chapter blocks directly and allocate padding only for the final blocks.
 - Reuse chapter signing timestamps and document attribute filters.
 - Share stylesheets without external references across chapter URLs and avoid redundant language scans.
