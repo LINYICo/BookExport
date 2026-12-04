@@ -256,8 +256,7 @@ export function createAssetQueue(
             if (rateLimited || !jobs.values().some((job) => job.limitedAt !== undefined)) return;
             const used = await collect((value, base, kind) => {
                 const job = lookup(value, base);
-                if (job?.limitedAt !== undefined)
-                    return '../pending/' + job.index;
+                if (job?.limitedAt !== undefined) return '../pending/' + job.index;
                 return assetPath(job, kind);
             });
             signal.throwIfAborted();

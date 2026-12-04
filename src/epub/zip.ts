@@ -67,7 +67,8 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
             throw new Error('A file exceeds the ZIP size limit.');
         const checksum = await crc32(entry.data, abort);
         let method = 0;
-        let fileData: Blob | undefined;
+        let size = entry.data.length;
+        let parts: BlobPart[] = [entry.data];
         if (entry.compress !== false && entry.data.length > 0) {
             const data = entry.data;
             const source = new ReadableStream<Uint8Array<ArrayBuffer>>({
@@ -80,12 +81,13 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
                 signal: abort,
             });
             try {
-                const { chunks } = await readBoundedParts(
+                const compressed = await readBoundedParts(
                     new Response(stream),
                     data.length - 1,
                     abort,
                 );
-                fileData = new Blob(chunks);
+                parts = compressed.chunks;
+                size = compressed.size;
                 method = 8;
             } catch (error) {
                 abort.throwIfAborted();
@@ -94,11 +96,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         }
 
         abort.throwIfAborted();
-        fileData ??= new Blob([entry.data]);
-        if (
-            fileData.size >= 0xffffffff ||
-            offset + 30 + nameBytes.length + fileData.size >= 0xffffffff
-        )
+        if (size >= 0xffffffff || offset + 30 + nameBytes.length + size >= 0xffffffff)
             throw new Error('The EPUB exceeds the ZIP size limit.');
         const local = new Uint8Array(30 + nameBytes.length);
         const localView = new DataView(local.buffer);
@@ -109,13 +107,15 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         localView.setUint16(10, dosTime, true);
         localView.setUint16(12, dosDate, true);
         localView.setUint32(14, checksum, true);
-        localView.setUint32(18, fileData.size, true);
+        localView.setUint32(18, size, true);
         localView.setUint32(22, entry.data.length, true);
         localView.setUint16(26, nameBytes.length, true);
         local.set(nameBytes, 30);
-        chunks.push(local, fileData);
+        chunks.push(local);
+        if (size > checksumChunk) chunks.push(new Blob(parts));
+        else for (const part of parts) chunks.push(part);
         abort.throwIfAborted();
-        if (fileData.size > checksumChunk) await yieldTask(abort);
+        if (size > checksumChunk) await yieldTask(abort);
 
         const central = new Uint8Array(46 + nameBytes.length);
         const centralView = new DataView(central.buffer);
@@ -126,7 +126,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         central.set(nameBytes, 46);
         centrals.push(central);
 
-        offset += local.length + fileData.size;
+        offset += local.length + size;
         if (centrals.length % 32 === 0) await yieldTask(abort);
     }
 

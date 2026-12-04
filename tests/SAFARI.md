@@ -44,3 +44,16 @@ Tested on macOS 27.2.1, Safari 27.2 (22625.2.8.11.9), Bun 1.4.5, and EPUBCheck 5
 - Safari showed cancellation within 460 ms in a second tab. A forced worker termination left one OPFS file. The next archive reclaimed it and preserved a separate file protected by an active lock.
 
 For the 19-chapter sample, measure from **Download EPUB** to the file creation timestamp in Safari Downloads. The `16d6c92` Blob fallback run took about 95 seconds and produced 6,578,515 bytes. The extension-origin OPFS run took about 98 seconds and produced 6,578,228 bytes. Both runs used the same Safari session and default request pacing. Chapter delays vary by design, and one run per build gives no estimate of timing variability.
+
+## Local ZIP comparison
+
+Measured on Linux with Node.js 22.16.0 on December 5, 2026. The ZIP and I/O sources for `c1aa5f3` and `54acabf` matched their Git blob hashes. Each comparison used three runs per version with alternating version order, identical deterministic input bytes, and a fixed ZIP timestamp. Timing covers ZIP construction only. Peak RSS is the process maximum through ZIP construction, including input allocation. These are synthetic component measurements, not installed Safari or WeRead results.
+
+| Input profile | Earlier median time | Later median time | Earlier peak RSS | Later peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed, 297 entries, 89.54 MiB (`c1aa5f3` to `54acabf`) | 516.07 ms | 593.23 ms | 256.09 MiB | 255.20 MiB |
+| Compression, 9 entries, 64 MiB (`c1aa5f3` to `54acabf`) | 1284.77 ms | 1225.38 ms | 198.29 MiB | 194.79 MiB |
+| Mixed (`54acabf` to small-entry Blob refinement) | 524.23 ms | 510.87 ms | 255.35 MiB | 256.20 MiB |
+| Compression (`54acabf` to small-entry Blob refinement) | 1285.44 ms | 1255.26 ms | 201.07 MiB | 197.93 MiB |
+
+The mixed profile contains the mimetype entry, 100 repetitive UTF-8 chapter files, 192 stored 256 KiB resources, and four stored 8 MiB resources. The compression profile contains the mimetype entry and eight 8 MiB files with half repetitive bytes and half deterministic pseudorandom bytes. Output SHA-256 matched across versions for each profile, and Python ZIP CRC checks passed. Ten alternating cancellation and successful archive cycles also passed for the small-entry Blob refinement. The small sample and timing variation do not establish a reliable browser performance improvement. Installed Safari acceptance remains required.
