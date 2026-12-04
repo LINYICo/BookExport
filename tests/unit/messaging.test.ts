@@ -266,6 +266,28 @@ test('a failed port selects request reply for subsequent downloads', async () =>
     assert.equal(downloads, 3);
 });
 
+test('a disconnected port after its header recovers through request reply', async () => {
+    const data = new Uint8Array([1, 2, 3]);
+    const handle = createResourceMessages(async () => ({ status: 'downloaded', data }));
+    let connections = 0;
+    const fetchAsset = createResourceFetcher(
+        () => {
+            connections++;
+            const [client, server] = ports();
+            server.onMessage.addListener((message) => {
+                if (message === 'next') server.disconnect();
+                else server.postMessage({ status: 'downloaded', size: data.length });
+            });
+            return client;
+        },
+        (message) => handle(message, 'reader'),
+    );
+    const signal = new AbortController().signal;
+    assert.deepEqual(await fetchAsset(url, 100, signal), { status: 'downloaded', data });
+    assert.deepEqual(await fetchAsset(url, 100, signal), { status: 'downloaded', data });
+    assert.equal(connections, 1);
+});
+
 test('a server failure does not select the fallback transport', async () => {
     let connections = 0;
     const fetchAsset = createResourceFetcher(

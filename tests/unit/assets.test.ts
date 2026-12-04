@@ -616,6 +616,18 @@ test('resource downloads reject invalid limits and cancellation before fetching'
     assert.equal(fetch.mock.calls.length, 0);
 });
 
+test('resource diagnostics distinguish policy and download failures', async () => {
+    const queue = createAssetQueue(
+        async () => ({ status: 'timeout' }),
+        testController.signal,
+        () => 0,
+    );
+    await queue.add(['missing.png', 'https://example.com/blocked.png'], base);
+    await queue.drain();
+    assert.deepEqual(queue.result().failures, { policy: 1, timeout: 1 });
+    assert.equal(queue.result().unavailable, 2);
+});
+
 test('resource queues reject invalid memory configuration', () => {
     for (const options of [
         { budget: NaN },

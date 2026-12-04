@@ -4,7 +4,17 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ## Unreleased
 
+### Improvements
+
+- Report resource failure counts by cause without exposing resource URLs.
+
+### Optimizations
+
+- Share background resource session handling across both Safari messaging transports.
+
 ### Fixes
+
+- Recover a resource download through request reply when the port disconnects during transfer.
 
 - Resolve deferred illustrations against approved chapter bases and preserve canonical CDN addresses when catalog entries contain relative archive paths.
 

@@ -105,8 +105,8 @@ export function createEbookExport({
             const catalog = await client.catalog(book.bookId);
             if (!catalog.length) throw new ExportError('No chapters are available to export.');
             const chapters: ChapterDocument[] = [];
-            let serializer: XMLSerializer | undefined;
-            const parentIndices = new Map<string, number>();
+            const serializer = new XMLSerializer();
+            const parentIndices = new Map(catalog.map((chapter, index) => [String(Number(chapter.chapterUid)), index]));
             let retainedText = 0;
             const stylesheetIndices = new Map<string, number>();
             const chapterStyles: (number | undefined)[] = [];
@@ -127,7 +127,6 @@ export function createEbookExport({
                     }
                 }
                 const source = await client.chapter(book, chapter);
-                serializer ??= new XMLSerializer();
                 const { body, ...parsed } = parseChapter(
                     source,
                     readerUrl,
@@ -156,7 +155,6 @@ export function createEbookExport({
                         ...Array.from(body.querySelectorAll('[id]'), (node) => node.id),
                     ]),
                 });
-                parentIndices.set(String(Number(chapter.chapterUid)), done);
                 const references = discoverResources(parsed.base, (resolve, use) =>
                     chapterResources(body, parsed.embeddedCss, resolve, use),
                 );
@@ -236,7 +234,6 @@ export function createEbookExport({
                 }
             });
             update({ stage: 'packaging', message: 'Packaging EPUB…' });
-            const outputSerializer = serializer ?? new XMLSerializer();
             const documents = chapterIndex(chapters);
             const completed: EpubChapter[] = [];
             const usedPaths = new Set<string>();
@@ -245,7 +242,7 @@ export function createEbookExport({
                 signal.throwIfAborted();
                 const prepared = prepareChapter({
                     parser,
-                    serializer: outputSerializer,
+                    serializer,
                     chapter,
                     index,
                     chapters,
@@ -276,7 +273,7 @@ export function createEbookExport({
                 );
                 if (index % 16 === 15) await yieldTask(signal);
             }
-            const { assets, unavailable, omitted, rateLimited, permissionDenied, redirected } =
+            const { assets, unavailable, omitted, rateLimited, permissionDenied, redirected, failures } =
                 queue.takeResult(usedPaths);
             const chapterLanguages = new Set(
                 chapters.map(({ language }) => language).filter(Boolean),
@@ -318,6 +315,11 @@ export function createEbookExport({
             const warning = [
                 stylesheetMissing ? 'The book stylesheet could not be loaded.' : '',
                 unavailable ? unavailable + ' resources unavailable.' : '',
+                failures.timeout ? failures.timeout + ' timed out.' : '',
+                failures.limit ? failures.limit + ' exceeded download or memory limits.' : '',
+                failures.unsupported ? failures.unsupported + ' used unsupported formats.' : '',
+                failures.policy ? failures.policy + ' were blocked by resource policy.' : '',
+                failures.unavailable ? failures.unavailable + ' could not be retrieved.' : '',
                 omitted ? 'Some unsupported resource references were removed.' : '',
                 permissionDenied
                     ? 'Grant BookExport access to the resource websites in Safari Settings, then retry.'

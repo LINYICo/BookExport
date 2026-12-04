@@ -195,22 +195,29 @@ export function createAssetQueue(
 
     function result(usedPaths?: ReadonlySet<string>) {
         const assets: EpubAsset[] = [];
-        let unavailable = rejected.size;
-        let permissionDenied = 0;
-        let redirected = 0;
+        const failures: Partial<Record<ResourceFailure, number>> = {};
+        if (rejected.size) failures.policy = rejected.size;
         for (const { asset, status, kinds } of jobs.values()) {
             if (status === 'cancelled') continue;
-            if (status === 'permission') permissionDenied++;
-            if (status === 'redirect') redirected++;
             if (asset && (!usedPaths || usedPaths.has('../' + asset.href))) assets.push(asset);
-            if (
+            const failure =
                 status === 'downloaded'
                     ? asset && [...kinds].some((kind) => !matchesKind(asset.mediaType, kind))
-                    : status
-            )
-                unavailable++;
+                        ? 'unsupported'
+                        : undefined
+                    : status;
+            if (failure) failures[failure] = (failures[failure] ?? 0) + 1;
         }
-        return { assets, unavailable, omitted, rateLimited, permissionDenied, redirected };
+        const unavailable = Object.values(failures).reduce((sum, count) => sum + count, 0);
+        return {
+            assets,
+            unavailable,
+            omitted,
+            rateLimited,
+            permissionDenied: failures.permission ?? 0,
+            redirected: failures.redirect ?? 0,
+            failures,
+        };
     }
 
     function discardUnused(usedPaths: ReadonlySet<string>) {

@@ -1,5 +1,5 @@
 import type { Port } from './browser.ts';
-import { fetchResourceByMessage } from './messages.ts';
+import { createResourceMessages, fetchResourceByMessage } from './messages.ts';
 import {
     downloadResource,
     resourceRequest,
@@ -9,7 +9,7 @@ import {
 } from '../resource.ts';
 
 import {
-    encodeTransferChunk,
+    chunkSize,
     readTransferChunk,
     readTransferHeader,
     sessionTimeout,
@@ -31,25 +31,21 @@ export function serveResource(
     fetchAsset: FetchAsset = downloadResource,
     budget: TransferBudget = createTransferBudget(),
 ) {
-    const controller = new AbortController();
+    const handle = createResourceMessages(fetchAsset, budget);
+    const id = crypto.randomUUID();
     let started = false;
-    let fetching = false;
-    let release: (() => void) | undefined;
-    let bytes: Uint8Array<ArrayBuffer> | undefined;
+    let closed = false;
+    let busy = false;
     let offset = 0;
     const deadline = setTimeout(close, sessionTimeout);
 
     function stop() {
-        if (controller.signal.aborted) return;
+        if (closed) return;
+        closed = true;
         clearTimeout(deadline);
         port.onMessage.removeListener(receive);
         port.onDisconnect.removeListener(stop);
-        controller.abort();
-        bytes = undefined;
-        if (!fetching) {
-            release?.();
-            release = undefined;
-        }
+        void handle({ id, action: 'cancel' }, id);
     }
 
     function close() {
@@ -57,62 +53,28 @@ export function serveResource(
         disconnect(port);
     }
 
-    function post(message: unknown) {
-        if (controller.signal.aborted) return;
+    async function reply(message: unknown) {
+        busy = true;
         try {
-            port.postMessage(message);
+            const response = await handle(message, id);
+            if (!closed) port.postMessage(response);
         } catch {
             close();
-        }
-    }
-
-    async function start(message: unknown) {
-        const request = resourceRequest(message);
-        if (!request) {
-            post({ status: 'policy' });
-            return;
-        }
-        release = budget.reserve(request.limit);
-        if (!release) {
-            post({ status: 'limit' });
-            return;
-        }
-        fetching = true;
-        try {
-            const response = await fetchAsset(request.url, request.limit, controller.signal);
-            if (controller.signal.aborted) return;
-            if (response.status !== 'downloaded') post(response);
-            else if (response.data.length > request.limit) post({ status: 'limit' });
-            else {
-                if (response.data.length) bytes = response.data;
-                post({ status: 'downloaded', size: response.data.length });
-            }
-        } catch {
-            post({ status: 'unavailable' });
         } finally {
-            fetching = false;
-            if (!bytes) {
-                release?.();
-                release = undefined;
-            }
+            busy = false;
         }
     }
 
     function receive(message: unknown) {
+        if (closed || busy) return;
         if (!started) {
             started = true;
-            void start(message);
-            return;
+            const request = resourceRequest(message);
+            void reply({ ...request, id, action: 'start' });
+        } else if (message === 'next') {
+            void reply({ id, action: 'next', offset });
+            offset += chunkSize;
         }
-        if (message !== 'next' || !bytes) return;
-        const { end, ...part } = encodeTransferChunk(bytes, offset);
-        offset = end;
-        if (offset === bytes.length) {
-            bytes = undefined;
-            release?.();
-            release = undefined;
-        }
-        post(part);
     }
 
     port.onDisconnect.addListener(stop);
@@ -130,9 +92,8 @@ export function receiveResource(
         let bytes: Uint8Array<ArrayBuffer> | undefined;
         let offset = 0;
         let settled = false;
-        let received = false;
         const timeout = setTimeout(() => {
-            if (!received) onTransportFailure?.();
+            if (!settled) onTransportFailure?.();
             finish({ status: 'timeout' });
         }, transferTimeout);
 
@@ -157,7 +118,7 @@ export function receiveResource(
         }
 
         function unavailable() {
-            if (!received && !settled) onTransportFailure?.();
+            if (!settled) onTransportFailure?.();
             finish({ status: 'unavailable' });
         }
 
@@ -171,14 +132,13 @@ export function receiveResource(
 
         function receive(message: unknown) {
             if (settled) return;
-            received = true;
             if (!bytes) {
                 const header = readTransferHeader(message, limit);
                 if (header.status !== 'downloaded' || !header.data.length) return finish(header);
                 bytes = header.data;
             } else {
                 const next = readTransferChunk(bytes, offset, message);
-                if (next === undefined) return unavailable();
+                if (next === undefined) return finish({ status: 'unavailable' });
                 offset = next;
                 if (offset === bytes.length) return finish({ status: 'downloaded', data: bytes });
             }
