@@ -25,7 +25,7 @@ function nativeOnly(): Plugin {
 }
 
 function entry(
-    name: 'content' | 'background' | 'archive-frame' | 'archive-worker',
+    name: 'content' | 'background',
     format: 'iife' | 'es',
 ): ExtensionEntry {
     return {
@@ -43,9 +43,4 @@ function entry(
     };
 }
 
-export default [
-    entry('content', 'iife'),
-    entry('background', 'es'),
-    entry('archive-frame', 'es'),
-    entry('archive-worker', 'es'),
-];
+export default [entry('content', 'iife'), entry('background', 'es')];

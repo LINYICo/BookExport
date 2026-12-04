@@ -10,7 +10,6 @@ const manifest: {
     browser_specific_settings: { safari: { strict_min_version: string } };
     background: { service_worker: string };
     content_scripts: { js: string[] }[];
-    web_accessible_resources: { resources: string[] }[];
     icons: Record<string, string>;
     action: { default_icon: Record<string, string> };
 } = JSON.parse(await readFile('extension/manifest.json', 'utf8'));
@@ -28,19 +27,14 @@ if (
 const files = new Set([
     'LICENSE',
     'manifest.json',
-    'archive-frame.js',
-    'archive-worker.js',
     manifest.background.service_worker,
     ...manifest.content_scripts.flatMap(({ js }) => js),
-    ...manifest.web_accessible_resources.flatMap(({ resources }) => resources),
     ...Object.values(manifest.icons),
     ...Object.values(manifest.action.default_icon),
 ]);
 for (const file of files) {
     if (
-        !/^(?:LICENSE|manifest\.json|archive\.html|(?:background|content|archive-(?:frame|worker))\.js|icons\/icon\d+\.png)$/.test(
-            file,
-        )
+        !/^(?:LICENSE|manifest\.json|(?:background|content)\.js|icons\/icon\d+\.png)$/.test(file)
     )
         throw new Error('Unexpected release file: ' + file);
     const info = await stat(join('extension', file));

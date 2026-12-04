@@ -2,17 +2,8 @@ import { authorizedFetch, isReaderSender, readerOrigin } from './safari/authoriz
 import { createResourceMessages, resourceMessage } from './safari/messages.ts';
 import { resourceOrigins } from './resource.ts';
 
-import {
-    archiveAuthorize,
-    archiveConnect,
-    archiveFrame,
-    archiveStartupMs,
-    archiveTicket,
-} from './safari/archive.ts';
-
 const fetchAsset = authorizedFetch((permissions) => browser.permissions.contains(permissions));
 const handleResourceMessage = createResourceMessages(fetchAsset);
-const archiveTickets = new Map<string, { tab: number; expires: number }>();
 
 browser.action.onClicked.addListener((tab) => {
     if (tab.id == null || !tab.url?.startsWith(readerOrigin + '/')) return;
@@ -30,34 +21,6 @@ browser.action.onClicked.addListener((tab) => {
 });
 
 browser.runtime.onMessage.addListener((message, sender, respond) => {
-    const requested = archiveTicket(message, archiveAuthorize);
-    if (requested) {
-        const tab = sender.tab?.id;
-        if (tab == null || !isReaderSender(sender, browser.runtime.id)) return;
-        const now = Date.now();
-        for (const [ticket, entry] of archiveTickets) {
-            if (entry.expires <= now || entry.tab === tab) archiveTickets.delete(ticket);
-        }
-        if (archiveTickets.size >= 128) return;
-        archiveTickets.set(requested, { tab, expires: now + archiveStartupMs });
-        respond(true);
-        return;
-    }
-    const proposed = archiveTicket(message, archiveConnect);
-    if (proposed) {
-        if (sender.id !== browser.runtime.id || sender.url !== browser.runtime.getURL(archiveFrame))
-            return;
-        const entry = archiveTickets.get(proposed);
-        if (
-            !entry ||
-            entry.expires <= Date.now() ||
-            (sender.tab?.id != null && sender.tab.id !== entry.tab)
-        )
-            return;
-        archiveTickets.delete(proposed);
-        respond(true);
-        return;
-    }
     if (
         !message ||
         typeof message !== 'object' ||

@@ -10,16 +10,15 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Optimizations
 
-- Use the same resource message envelope, session handling, chunk validation, and cancellation across both Safari messaging transports.
+- Use a single bounded resource message transport and remove the redundant Port implementation.
 - Keep stylesheet and resource tracking with each chapter.
 - Simplify WeRead protocol encoding.
-- Transfer the authorized archive channel directly to the worker, eliminating frame-level entry forwarding.
+- Generate EPUB files directly with the existing Blob writer, removing archive frames, worker sessions, and temporary OPFS files.
 - Reuse resource budget recovery, chapter stylesheet processing, and shared ZIP header fields.
 
 ### Fixes
 
 - Restore lazy DOM initialization for reader failures.
-- Recover a resource download through request reply when the port disconnects during transfer.
 - Preserve approved responsive illustration URLs when the original image source is unavailable.
 - Resolve deferred illustrations against approved chapter bases and preserve canonical CDN addresses when catalog entries contain relative archive paths.
 

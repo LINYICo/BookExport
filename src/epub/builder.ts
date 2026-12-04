@@ -1,7 +1,6 @@
 import { escapeXml, languageTag } from '../text.ts';
 import { chapterFileName, makeChapterXhtml } from './document.ts';
 import { buildZip, type ZipEntry } from './zip.ts';
-import type { ArchiveBuilder } from './worker-client.ts';
 
 export interface EpubAsset {
     href: string;
@@ -90,7 +89,6 @@ export async function buildEpub({
     now,
     signal,
     assets = [],
-    archiveBuilder,
 }: {
     title: string;
     author?: string | undefined;
@@ -100,7 +98,6 @@ export async function buildEpub({
     now: number;
     signal?: AbortSignal;
     assets?: EpubAsset[];
-    archiveBuilder?: ArchiveBuilder;
 }) {
     const encoder = new TextEncoder();
     const bookUuid = 'urn:uuid:' + crypto.randomUUID();
@@ -173,7 +170,7 @@ ${assetItems}
             yield { name: 'OEBPS/' + chapterFileName(i + 1), data: encoder.encode(source) };
         }
     }
-    return archiveBuilder ? archiveBuilder(entries, now, signal) : buildZip(entries(), now, signal);
+    return buildZip(entries(), now, signal);
 }
 
 export function sanitizeFilename(name: unknown) {

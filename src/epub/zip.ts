@@ -32,12 +32,8 @@ export interface ZipEntry {
     compress?: boolean;
 }
 
-export async function writeZip(
-    entries: Iterable<ZipEntry> | AsyncIterable<ZipEntry>,
-    now: number,
-    write: (part: Uint8Array<ArrayBuffer>) => void | Promise<void>,
-    signal?: AbortSignal,
-) {
+export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?: AbortSignal) {
+    const chunks: BlobPart[] = [];
     if (Array.isArray(entries) && entries.length >= 0xffff)
         throw new Error('Too many files for a standard ZIP archive.');
     const abort = signal ?? new AbortController().signal;
@@ -55,7 +51,7 @@ export async function writeZip(
 
     const centrals: Uint8Array<ArrayBuffer>[] = [];
     let offset = 0;
-    for await (const entry of entries) {
+    for (const entry of entries) {
         signal?.throwIfAborted();
         if (centrals.length >= 0xfffe)
             throw new Error('Too many files for a standard ZIP archive.');
@@ -113,9 +109,7 @@ export async function writeZip(
         localView.setUint32(22, entry.data.length, true);
         localView.setUint16(26, nameBytes.length, true);
         local.set(nameBytes, 30);
-        await write(local);
-        abort.throwIfAborted();
-        await write(fileData);
+        chunks.push(local, fileData.byteLength > checksumChunk ? new Blob([fileData]) : fileData);
         abort.throwIfAborted();
         if (fileData.byteLength > checksumChunk) await yieldTask(signal);
 
@@ -143,25 +137,8 @@ export async function writeZip(
     eocdView.setUint32(12, centralSize, true);
     eocdView.setUint32(16, offset, true);
 
-    signal?.throwIfAborted();
-    for (const central of centrals) {
-        signal?.throwIfAborted();
-        await write(central);
-    }
     abort.throwIfAborted();
-    await write(eocd);
-    abort.throwIfAborted();
-}
-
-export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?: AbortSignal) {
-    const chunks: BlobPart[] = [];
-    await writeZip(
-        entries,
-        now,
-        (part) => {
-            chunks.push(part.byteLength > checksumChunk ? new Blob([part]) : part);
-        },
-        signal,
-    );
+    for (const central of centrals) chunks.push(central);
+    chunks.push(eocd);
     return new Blob(chunks, { type: 'application/epub+zip' });
 }

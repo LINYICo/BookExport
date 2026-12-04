@@ -30,12 +30,6 @@
             "run_at": "document_idle"
         }
     ],
-    "web_accessible_resources": [
-        {
-            "resources": ["archive.html"],
-            "matches": ["https://weread.qq.com/*"]
-        }
-    ],
     "host_permissions": [
         "https://*.weread.qq.com/*",
         "https://*.tencent-cloud.com/*",

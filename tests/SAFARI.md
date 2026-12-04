@@ -1,6 +1,6 @@
 # Safari acceptance
 
-Run `bun run check` before browser testing. CI validates fixtures, simulated worker and OPFS behavior, types, formatting, EPUB files, and extension packaging; it does not exercise an installed extension or signed-in WeRead session.
+Run `bun run check` before browser testing. CI validates fixtures, resource messages, types, formatting, EPUB files, and extension packaging; it does not exercise an installed extension or signed-in WeRead session.
 
 ## Reference fixtures
 
@@ -23,14 +23,14 @@ Follow the [installation and usage instructions](../README.md#installation). Tes
 - Short, illustrated, and chapter-styled books. Open the downloaded EPUB in Apple Books, run `epubcheck --failonwarnings book.epub`, and compare chapters, navigation, links, illustrations, and typography.
 - Granted and denied website permissions, original CDN URLs, missing resources, blocked redirects, rate limits, and expired sessions.
 - Panel reopening, cancellation in each export stage, retry, reader navigation, and absence of unexpected downloads.
-- Archive worker startup, extension-origin OPFS isolation, successful writes, quota failure, cancellation, temporary file cleanup, and Blob fallback. Check the reader's Web Inspector console for the archive path. Inspect cancellation during storage initialization, compression, and completion.
-- Background worker suspension or disconnection, message fallback, cancellation of pending transfers, and subsequent successful exports.
+- Local EPUB generation, cancellation during compression and packaging, and successful browser delivery.
+- Background suspension or disconnection, cancellation of pending resource messages, and subsequent successful exports.
 
 ## Performance validation
 
 Compare the same book and environment before and after changes. Record the commit, tool versions, chapter and resource counts, EPUB size, elapsed time by stage, requests, retries, peak memory, and failures.
 
-Use Web Inspector with an image-heavy book and simultaneous exports in two tabs. Verify pacing, concurrency, reservations, deduplication, fallback, and resource release. Keep signed URLs, cookies, and other private data out of logs.
+Use Web Inspector with an image-heavy book and simultaneous exports in two tabs. Verify pacing, concurrency, reservations, deduplication, and resource release. Keep signed URLs, cookies, and other private data out of logs.
 
 Report smoke test and installed extension results separately from CI. Complete both before publishing unless the release owner explicitly accepts incomplete browser validation.
 

@@ -22,7 +22,6 @@ import {
 import { wait, yieldTask } from '../io.ts';
 import { createWeReadClient, ExportError, StopExportError } from '../weread/client.ts';
 
-import type { ArchiveBuilder } from '../epub/worker-client.ts';
 import type { ExportView, State } from './state.ts';
 
 interface Options {
@@ -36,7 +35,6 @@ interface Options {
     emptyRetryDelaysMs?: number[];
     requestTimeoutMs?: number;
     fetchAsset?: FetchAsset;
-    archiveBuilder?: ArchiveBuilder;
 }
 
 export function createEbookExport({
@@ -50,7 +48,6 @@ export function createEbookExport({
     emptyRetryDelaysMs = [3000, 8000],
     requestTimeoutMs = 20000,
     fetchAsset = async () => ({ status: 'unavailable' }),
-    archiveBuilder,
 }: Options) {
     if (!Number.isSafeInteger(resourceConcurrency) || resourceConcurrency < 1)
         throw new RangeError('Resource concurrency must be a positive integer.');
@@ -297,7 +294,6 @@ export function createEbookExport({
                 assets,
                 now: Date.now(),
                 chapters: completed,
-                ...(archiveBuilder ? { archiveBuilder } : {}),
             });
             signal.throwIfAborted();
             const url = URL.createObjectURL(archive);

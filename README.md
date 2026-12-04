@@ -36,7 +36,7 @@ If an export fails, follow the panel's guidance and click **Retry download**. Ch
 | Browser     | Safari Web Extensions   | Manifest V3 and native APIs   |
 | Language    | TypeScript              | Strict typing and ES2025      |
 | Development | Bun, Rolldown, Oxc      | Build, tests, and code checks |
-| Storage     | Web Workers, OPFS       | Local archive staging         |
+| Storage     | Blob                    | Local EPUB generation         |
 | File format | EPUB 3, Web Streams API | XHTML and ZIP packaging       |
 
 ## Architecture
@@ -50,17 +50,13 @@ flowchart TD
     Export <-->|Bounded resource messages| Background
     Background -->|Authorized HTTPS requests| CDN["Resource hosts"]
     Export --> EPUB["EPUB preparation"]
-    EPUB --> Frame["Extension archive frame"]
-    Frame --> Worker["Archive worker"]
-    Worker --> OPFS["Extension OPFS"]
-    OPFS --> Downloads["Safari Downloads"]
-    EPUB -->|Fallback| Blob["Memory archive"]
-    Blob --> Downloads
+    EPUB --> Blob["Local EPUB archive"]
+    Blob --> Downloads["Safari Downloads"]
 ```
 
 The export pipeline overlaps resource downloads with chapter retrieval, deduplicates shared resources, and keeps chapter and resource staging within memory budgets. A single request-reply resource transport uses a shared transfer budget across readers.
 
-An extension-origin frame starts the dedicated archive worker. The frame authorizes and transfers the message channel to the worker. The reader sends one ZIP entry at a time directly to the worker. The worker streams the ZIP into extension-origin OPFS, reads the completed archive, and removes its temporary file. File locks let later exports reclaim abandoned archives while preserving active ones. Compression stops when the output reaches the original entry size. If the frame, worker, or storage fails, the pipeline uses the in-memory Blob writer.
+The reader builds the EPUB directly with native Blob and compression APIs. Compression stops when the output reaches the original entry size. Packaging yields periodically and honors cancellation.
 
 ## Project structure
 
@@ -69,8 +65,6 @@ An extension-origin frame starts the dedicated archive worker. The frame authori
 ├── public/                Manifest and icons
 ├── scripts/               Development and release tools
 ├── src/
-│   ├── archive-frame.ts   Extension-origin archive transport
-│   ├── archive-worker.ts  OPFS archive worker
 │   ├── background.ts      Toolbar and resource authorization
 │   ├── content.ts         Reader and panel lifecycle
 │   ├── export.ts          Export interface

@@ -1,6 +1,4 @@
-import { createArchiveBuilder } from './epub/worker-client.ts';
 import { createEbookExport } from './export.ts';
-import { connectArchiveFrame } from './safari/archive-client.ts';
 import { fetchResourceByMessage } from './safari/messages.ts';
 import { transferOverhead } from './safari/transfer.ts';
 import { createDownloadPanel } from './ui/panel.ts';
@@ -48,7 +46,6 @@ browser.runtime.onMessage.addListener((message, sender) => {
                         limit,
                         signal,
                     ),
-                archiveBuilder: createArchiveBuilder(connectArchiveFrame),
                 resourceTransferOverhead: transferOverhead,
                 onStateChange: () => {
                     if (exporter === task) publish();

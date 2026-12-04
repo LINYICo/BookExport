@@ -1,6 +1,5 @@
 interface ExtensionEvent<Args extends unknown[]> {
     addListener(listener: (...args: Args) => void): void;
-    removeListener(listener: (...args: Args) => void): void;
 }
 
 export interface MessageSender {
@@ -27,7 +26,6 @@ declare global {
         };
         runtime: {
             id: string;
-            getURL(path: string): string;
             sendMessage(message: unknown): Promise<unknown>;
             onMessage: {
                 addListener(
