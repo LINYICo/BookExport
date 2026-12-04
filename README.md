@@ -54,9 +54,9 @@ flowchart TD
     Blob --> Downloads["Safari Downloads"]
 ```
 
-The export pipeline overlaps resource downloads with chapter retrieval, deduplicates shared resources, and keeps chapter and resource staging within memory budgets. A single request-reply resource transport uses a shared transfer budget across readers.
+The export pipeline overlaps resource downloads with chapter retrieval, deduplicates shared resources, and keeps chapter and resource staging within memory budgets. The resource transport includes the first bounded chunk in its initial reply and shares a transfer budget across readers. Reader sessions refresh periodically and after renewal rather than before every chapter.
 
-The reader builds the EPUB directly with native Blob and compression APIs. Compression stops when the output reaches the original entry size. Packaging yields periodically and honors cancellation.
+The reader builds the EPUB directly with native Blob and compression APIs. Compression stops when the output reaches the original entry size. Packaging uses compressed chunks directly, releases consumed inputs, yields periodically, and honors cancellation.
 
 ## Project structure
 

@@ -78,12 +78,14 @@ test('missing resource permission prevents fetch and identifies the exact origin
     assert.equal(calls, 0);
 });
 
-test('resource messages transfers the same bytes in bounded chunks', async () => {
+test('resource messages transfer bounded chunks without a separate header request', async () => {
     const data = Uint8Array.from({ length: chunkSize + 7 }, (_, i) => i % 251);
     const handle = createResourceMessages(async () => ({ status: 'downloaded', data }));
     let chunks = 0;
+    let calls = 0;
     const result = await fetchResourceByMessage(
         async (message) => {
+            calls++;
             const reply = await handle(message, 'tab');
             if (reply && typeof reply === 'object' && 'chunk' in reply) {
                 assert.ok(typeof reply.chunk === 'string');
@@ -98,6 +100,7 @@ test('resource messages transfers the same bytes in bounded chunks', async () =>
     );
     assert.deepEqual(result, { status: 'downloaded', data });
     assert.equal(chunks, 2);
+    assert.equal(calls, 2);
 });
 
 test('resource messages preserves resource failures and does not retry', async () => {
@@ -140,21 +143,21 @@ test('cancellation aborts a request reply background transfer', async () => {
 });
 
 test('a different reader cannot pull or cancel another reader session', async () => {
-    const handle = createResourceMessages(async () => ({
-        status: 'downloaded',
-        data: new Uint8Array([1, 2, 3]),
-    }));
+    const data = new Uint8Array(chunkSize + 3);
+    data.set([1, 2, 3], chunkSize);
+    const handle = createResourceMessages(async () => ({ status: 'downloaded', data }));
     const id = crypto.randomUUID();
-    assert.deepEqual(await handle({ action: 'start', id, url, limit: 100 }, 'first'), {
+    assert.deepEqual(await handle({ action: 'start', id, url, limit: data.length }, 'first'), {
         status: 'downloaded',
-        size: 3,
-    });
-    assert.deepEqual(await handle({ action: 'next', id, offset: 0 }, 'second'), {
-        status: 'policy',
-    });
-    assert.deepEqual(await handle({ action: 'cancel', id }, 'second'), { status: 'policy' });
-    assert.deepEqual(await handle({ action: 'next', id, offset: 0 }, 'first'), {
+        size: data.length,
         offset: 0,
+        chunk: data.subarray(0, chunkSize).toBase64(),
+    });
+    const next = { action: 'next', id, offset: chunkSize };
+    assert.deepEqual(await handle(next, 'second'), { status: 'policy' });
+    assert.deepEqual(await handle({ action: 'cancel', id }, 'second'), { status: 'policy' });
+    assert.deepEqual(await handle(next, 'first'), {
+        offset: chunkSize,
         chunk: 'AQID',
     });
 });
@@ -286,4 +289,26 @@ test('resource messages reject repeated chunk offsets', async () => {
         new AbortController().signal,
     );
     assert.deepEqual(result, { status: 'unavailable' });
+});
+
+test('small and empty resources finish in one message and release the reservation', async () => {
+    for (const data of [new Uint8Array(), new Uint8Array([1, 2, 3])]) {
+        const budget = createTransferBudget(transferOverhead + 200, 1);
+        const handle = createResourceMessages(async () => ({ status: 'downloaded', data }), budget);
+        let calls = 0;
+        const result = await fetchResourceByMessage(
+            (message) => {
+                calls++;
+                return handle(message, 'reader');
+            },
+            url,
+            100,
+            new AbortController().signal,
+        );
+        assert.deepEqual(result, { status: 'downloaded', data });
+        assert.equal(calls, 1);
+        const release = budget.reserve(100);
+        assert.ok(release);
+        release();
+    }
 });

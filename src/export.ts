@@ -20,7 +20,7 @@ import {
     readChapterBody,
 } from './epub/prepare.ts';
 import { wait, yieldTask } from './io.ts';
-import { createWeReadClient, ExportError, StopExportError } from './weread/client.ts';
+import { createWeReadClient, ExportError } from './weread/client.ts';
 
 type Stage =
     | 'idle'
@@ -141,16 +141,7 @@ export function createEbookExport({
             update({ stage: 'chapters', message: 'Downloading chapters' });
             for (const chapter of catalog) {
                 signal.throwIfAborted();
-                if (done > 0) {
-                    await wait(chapterDelayMs(), signal);
-                    try {
-                        const fresh = await client.reader(readerUrl);
-                        if (fresh.bookId === book.bookId && fresh.psvts) book.psvts = fresh.psvts;
-                    } catch (error) {
-                        signal.throwIfAborted();
-                        if (error instanceof StopExportError) throw error;
-                    }
-                }
+                if (done > 0) await wait(chapterDelayMs(), signal);
                 const source = await client.chapter(book, chapter);
                 serializer ??= new XMLSerializer();
                 const { body, ...parsed } = parseChapter(
@@ -319,6 +310,7 @@ export function createEbookExport({
                 assets,
                 now: Date.now(),
                 chapters: completed,
+                consume: true,
             });
             signal.throwIfAborted();
             const url = URL.createObjectURL(archive);

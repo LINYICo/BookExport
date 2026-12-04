@@ -89,6 +89,7 @@ export async function buildEpub({
     now,
     signal,
     assets = [],
+    consume = false,
 }: {
     title: string;
     author?: string | undefined;
@@ -98,6 +99,7 @@ export async function buildEpub({
     now: number;
     signal?: AbortSignal;
     assets?: EpubAsset[];
+    consume?: boolean;
 }) {
     const encoder = new TextEncoder();
     const bookUuid = 'urn:uuid:' + crypto.randomUUID();
@@ -156,9 +158,17 @@ ${assetItems}
         yield { name: 'META-INF/container.xml', data: encoder.encode(container) };
         yield { name: 'OEBPS/content.opf', data: encoder.encode(opf) };
         yield { name: 'OEBPS/nav.xhtml', data: encoder.encode(nav) };
-        for (const { href, css } of sheets)
-            yield { name: 'OEBPS/' + href, data: encoder.encode(css) };
-        for (const { href, data } of assets) yield { name: 'OEBPS/' + href, data, compress: false };
+        for (const [index, sheet] of sheets.entries()) {
+            yield { name: 'OEBPS/' + sheet.href, data: encoder.encode(sheet.css) };
+            if (consume) {
+                sheet.css = '';
+                if (index < stylesheets.length) stylesheets[index] = '';
+            }
+        }
+        for (const asset of assets) {
+            yield { name: 'OEBPS/' + asset.href, data: asset.data, compress: false };
+            if (consume) asset.data = new Uint8Array();
+        }
         for (const [i, chapter] of chapters.entries()) {
             signal?.throwIfAborted();
             const source = makeChapterXhtml(chapter.title, chapter.source, chapter.embeddedCss, {
@@ -168,6 +178,10 @@ ${assetItems}
                 ...(chapter.hasHeading !== undefined ? { hasHeading: chapter.hasHeading } : {}),
             });
             yield { name: 'OEBPS/' + chapterFileName(i + 1), data: encoder.encode(source) };
+            if (consume) {
+                chapter.source = '';
+                delete chapter.embeddedCss;
+            }
         }
     }
     return buildZip(entries(), now, signal);

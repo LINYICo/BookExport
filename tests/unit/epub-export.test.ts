@@ -937,3 +937,64 @@ test('ZIP avoids compression when it would increase the entry size', async () =>
     assert.equal(view.getUint32(next, true), 0x04034b50);
     assert.equal(view.getUint16(next + 8, true), 8);
 });
+
+test('chapter requests reuse the reader session and refresh signatures after renewal', async () => {
+    const url = 'https://weread.qq.com/web/reader/42';
+    let reads = 0;
+    let renewals = 0;
+    let rejectNext = false;
+    const tokens: string[] = [];
+    mockFetch(async (path, init) => {
+        if (path === url) {
+            reads++;
+            return new Response(
+                '<script>window.__INITIAL_STATE__ = {"reader":{"bookInfo":{"bookId":"42"},"psvts":"token-' +
+                    reads +
+                    '"}};(function(){});</script>',
+            );
+        }
+        if (path.endsWith('/renewal')) {
+            renewals++;
+            return new Response('{"succ":1}');
+        }
+        const params = JSON.parse(String(init.body));
+        tokens.push(params.ps);
+        if (rejectNext) {
+            rejectNext = false;
+            return new Response('{"errcode":-2012}');
+        }
+        const index = path.endsWith('/e_0') ? 0 : path.endsWith('/e_1') ? 1 : 2;
+        return new Response(GOLDEN_SHARDS[index]);
+    });
+    const client = createWeReadClient(new AbortController().signal, 1000, [1], () => 0);
+    const book = await client.reader(url);
+    await client.chapter(book, { chapterUid: 1 });
+    await client.chapter(book, { chapterUid: 2 });
+    assert.equal(reads, 1);
+    assert.deepEqual(tokens, Array(6).fill('token-1'));
+    rejectNext = true;
+    await client.chapter(book, { chapterUid: 3 });
+    assert.equal(renewals, 1);
+    assert.equal(reads, 2);
+    assert.deepEqual(tokens.slice(6), ['token-1', 'token-2', 'token-2', 'token-2']);
+});
+
+test('EPUB packaging releases owned inputs while retaining the complete archive', async () => {
+    const chapters = [{ title: 'Chapter', source: '<p>Text survives packaging.</p>' }];
+    const stylesheets = ['p{color:red}'];
+    const assets = [
+        { href: 'images/fixture.png', mediaType: 'image/png', data: new Uint8Array([1, 2, 3]) },
+    ];
+    const options = { title: 'Book', chapters, stylesheets, assets, now: Date.now() };
+    await buildEpub(options);
+    assert.equal(assets[0]!.data.length, 3);
+    assert.equal(chapters[0]!.source, '<p>Text survives packaging.</p>');
+    const archive = await buildEpub({ ...options, consume: true });
+    const entries = readZipEntries(new Uint8Array(await archive.arrayBuffer()));
+    assert.ok(entries.get('OEBPS/text/chapter_0001.xhtml')?.text().includes('Text survives'));
+    assert.equal(entries.get('OEBPS/styles/weread.css')?.text(), 'p{color:red}');
+    assert.equal(entries.get('OEBPS/images/fixture.png')?.text(), '\u0001\u0002\u0003');
+    assert.equal(assets[0]!.data.length, 0);
+    assert.equal(chapters[0]!.source, '');
+    assert.equal(stylesheets[0], '');
+});

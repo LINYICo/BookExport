@@ -701,7 +701,7 @@ test('settled resource results transfer ownership and release queue indexes', as
     assert.equal(queue.result().assets.length, 0);
 });
 
-test('budget recovery skips resources that already received the maximum possible allowance', async () => {
+test('budget recovery skips resources that received the maximum possible allowance', async () => {
     let reads = 0;
     const queue = createAssetQueue(
         async () => {

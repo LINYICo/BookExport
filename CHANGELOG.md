@@ -10,6 +10,9 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Optimizations
 
+- Refresh the reader session periodically and regenerate signed requests after renewal.
+- Include the first resource chunk in the initial reply and release completed sessions immediately.
+- Package compressed chunks directly into Blob parts and release consumed chapter and asset buffers.
 - Skip budget recovery scans when no resource can receive a larger allowance.
 - Use lazy iteration for resource kinds and chapter headings.
 - Avoid rewriting already normalized stylesheets without resource references during packaging.

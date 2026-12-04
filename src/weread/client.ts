@@ -184,6 +184,8 @@ export function createWeReadClient(
     shardDelay: () => number,
 ) {
     const decoder = new TextDecoder();
+    let readerUrl: string | undefined;
+    let refreshedAt = 0;
 
     async function request(url: string, body?: object) {
         signal.throwIfAborted();
@@ -261,7 +263,26 @@ export function createWeReadClient(
         return text;
     }
 
-    async function chapterShard(path: string, params: object) {
+    async function reader(url: string) {
+        const book = parseReaderState(extractInitialState(await request(url)));
+        readerUrl = url;
+        refreshedAt = Date.now();
+        return book;
+    }
+
+    async function refresh(book: Book) {
+        if (!readerUrl) return;
+        refreshedAt = Date.now();
+        try {
+            const fresh = await reader(readerUrl);
+            if (fresh.bookId === book.bookId && fresh.psvts) book.psvts = fresh.psvts;
+        } catch (error) {
+            signal.throwIfAborted();
+            if (error instanceof StopExportError) throw error;
+        }
+    }
+
+    async function chapterShard(path: string, book: Book, chapter: Chapter) {
         let failure: ShardError | undefined;
         for (const delay of [0, ...retryDelays]) {
             if (failure) {
@@ -272,9 +293,10 @@ export function createWeReadClient(
                     signal.throwIfAborted();
                     if (error instanceof StopExportError) throw error;
                 }
+                await refresh(book);
             }
             try {
-                return await shard(path, params);
+                return await shard(path, params(book, chapter));
             } catch (error) {
                 if (!(error instanceof ShardError)) throw error;
                 failure = error;
@@ -304,9 +326,7 @@ export function createWeReadClient(
     }
 
     return {
-        async reader(url: string) {
-            return parseReaderState(extractInitialState(await request(url)));
-        },
+        reader,
         async catalog(bookId: string) {
             const text = await request('/web/book/chapterInfos', { bookIds: [bookId] });
             let payload: unknown;
@@ -320,13 +340,14 @@ export function createWeReadClient(
             return selectExportableChapters(normalizeCatalog(payload, bookId));
         },
         async chapter(book: Book, chapter: Chapter) {
-            const first = await chapterShard('/web/book/chapter/e_0', params(book, chapter));
+            if (Date.now() - refreshedAt >= 60000) await refresh(book);
+            const first = await chapterShard('/web/book/chapter/e_0', book, chapter);
             if (first.startsWith('{') && first.includes('"bookId"'))
                 throw new ExportError('Export is unavailable for TXT-format web novels.');
             await wait(shardDelay(), signal);
-            const second = await chapterShard('/web/book/chapter/e_1', params(book, chapter));
+            const second = await chapterShard('/web/book/chapter/e_1', book, chapter);
             await wait(shardDelay(), signal);
-            const last = await chapterShard('/web/book/chapter/e_3', params(book, chapter));
+            const last = await chapterShard('/web/book/chapter/e_3', book, chapter);
             try {
                 return decodeContentShards(first, second, last);
             } catch {
@@ -340,6 +361,7 @@ export function createWeReadClient(
             } catch (error) {
                 signal.throwIfAborted();
                 if (error instanceof StopExportError) throw error;
+                if (error instanceof ShardError) refreshedAt = 0;
                 return { status: 'request' } as const;
             }
             try {

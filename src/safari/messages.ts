@@ -42,6 +42,13 @@ export function createResourceMessages(
         if (!session.fetching) session.release();
     }
 
+    function next(id: string, session: Session, data: Uint8Array<ArrayBuffer>) {
+        const { end, ...part } = encodeTransferChunk(data, session.offset);
+        session.offset = end;
+        if (end === data.length) close(id, session);
+        return part;
+    }
+
     return async (message: unknown, owner: string): Promise<unknown> => {
         if (
             !message ||
@@ -74,9 +81,12 @@ export function createResourceMessages(
                 if (controller.signal.aborted) return { status: 'cancelled' };
                 if (response.status !== 'downloaded') return response;
                 if (response.data.length > request.limit) return { status: 'limit' };
-                if (response.data.length) session.data = response.data;
-                return { status: 'downloaded', size: response.data.length };
+                const { data } = response;
+                if (!data.length) return { status: 'downloaded', size: 0 };
+                session.data = data;
+                return { status: 'downloaded', size: data.length, ...next(id, session, data) };
             } catch {
+                close(id, session);
                 return { status: 'unavailable' };
             } finally {
                 session.fetching = false;
@@ -97,10 +107,7 @@ export function createResourceMessages(
             close(id, existing);
             return { status: 'policy' };
         }
-        const { end, ...part } = encodeTransferChunk(existing.data, existing.offset);
-        existing.offset = end;
-        if (end === existing.data.length) close(id, existing);
-        return part;
+        return next(id, existing, existing.data);
     };
 }
 
@@ -132,12 +139,16 @@ export async function fetchResourceByMessage(
             return header;
         }
         const data = header.data;
-        for (let offset = 0; offset < data.length;) {
-            abort.throwIfAborted();
-            const next = readTransferChunk(data, offset, await receive('next', { offset }));
-            abort.throwIfAborted();
+        let offset = 0;
+        let part = response;
+        while (offset < data.length) {
+            const next = readTransferChunk(data, offset, part);
             if (next === undefined) return { status: 'unavailable' };
             offset = next;
+            if (offset < data.length) {
+                part = await receive('next', { offset });
+                abort.throwIfAborted();
+            }
         }
         abort.throwIfAborted();
         complete = true;

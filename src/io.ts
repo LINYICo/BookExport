@@ -1,6 +1,6 @@
 export class ByteLimitError extends Error {}
 
-export async function readBounded(response: Response, limit: number, signal: AbortSignal) {
+export async function readBoundedParts(response: Response, limit: number, signal: AbortSignal) {
     if (signal.aborted) {
         void response.body?.cancel().catch(() => {});
         signal.throwIfAborted();
@@ -16,7 +16,7 @@ export async function readBounded(response: Response, limit: number, signal: Abo
     }
 
     const reader = response.body?.getReader();
-    if (!reader) return new Uint8Array();
+    if (!reader) return { chunks: [], size: 0 };
     const cancel = () => {
         void reader.cancel(signal.reason).catch(() => {});
     };
@@ -41,6 +41,12 @@ export async function readBounded(response: Response, limit: number, signal: Abo
         if (!complete) void reader.cancel().catch(() => {});
         reader.releaseLock();
     }
+    signal.throwIfAborted();
+    return { chunks, size };
+}
+
+export async function readBounded(response: Response, limit: number, signal: AbortSignal) {
+    const { chunks, size } = await readBoundedParts(response, limit, signal);
     signal.throwIfAborted();
     const first = chunks[0];
     if (chunks.length === 1 && first) return first;
