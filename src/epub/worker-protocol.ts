@@ -52,3 +52,67 @@ export function readArchiveResponse(value: unknown): ArchiveResponse | undefined
         if (value.bytes.byteLength >= 22) return { kind: 'done', bytes: value.bytes };
     }
 }
+
+export function serveArchive(
+    port: Pick<MessagePort, 'onmessage' | 'onmessageerror' | 'postMessage' | 'close'>,
+    write: (entries: AsyncIterable<ZipEntry>, now: number, signal: AbortSignal) => Promise<ArrayBuffer>,
+    close: () => void,
+) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let started = false;
+    let pending: ReturnType<typeof Promise.withResolvers<ZipEntry | undefined>> | undefined;
+
+    async function* entries(): AsyncIterable<ZipEntry> {
+        while (true) {
+            signal.throwIfAborted();
+            const next = Promise.withResolvers<ZipEntry | undefined>();
+            pending = next;
+            port.postMessage({ kind: 'next' });
+            const entry = await next.promise;
+            pending = undefined;
+            signal.throwIfAborted();
+            if (!entry) return;
+            yield entry;
+        }
+    }
+
+    function cancel() {
+        controller.abort();
+        pending?.resolve(undefined);
+        pending = undefined;
+        if (!started) {
+            port.close();
+            close();
+        }
+    }
+
+    async function run(now: number) {
+        try {
+            const bytes = await write(entries(), now, signal);
+            signal.throwIfAborted();
+            port.postMessage({ kind: 'done', bytes }, [bytes]);
+        } catch {
+            try {
+                port.postMessage({ kind: 'failed' });
+            } catch {}
+        } finally {
+            port.close();
+            close();
+        }
+    }
+
+    port.onmessageerror = cancel;
+    port.onmessage = ({ data }) => {
+        const message = readArchiveRequest(data);
+        if (message?.kind === 'start' && !started) {
+            started = true;
+            void run(message.now);
+        } else if (pending && (message?.kind === 'entry' || message?.kind === 'end')) {
+            const next = pending;
+            pending = undefined;
+            next.resolve(message.kind === 'entry' ? message.entry : undefined);
+        } else cancel();
+    };
+    port.postMessage('ready');
+}

@@ -5,6 +5,7 @@ import {
     isExtensionOrigin,
     readArchiveRequest,
     readArchiveResponse,
+    serveArchive,
     type ArchiveRequest,
 } from '../../src/epub/worker-protocol.ts';
 import { buildZip } from '../../src/epub/zip.ts';
@@ -103,4 +104,69 @@ test('archive cancellation rejects a late successful response without fallback',
     );
     assert.equal(iterators, 1);
     assert.equal(worker.terminated, true);
+});
+
+test('archive session accepts ordered entries and closes its channel', async () => {
+    const { port1, port2 } = new MessageChannel();
+    const finished = Promise.withResolvers<void>();
+    const entries: string[] = [];
+    const received: unknown[] = [];
+    port1.onmessage = ({ data }: MessageEvent<unknown>) => {
+        received.push(data);
+        if (data === 'ready') port1.postMessage({ kind: 'start', now: 1 });
+        else if (readArchiveResponse(data)?.kind === 'next') {
+            if (!entries.length)
+                port1.postMessage({
+                    kind: 'entry',
+                    entry: { name: 'mimetype', data: new Uint8Array([1]) },
+                });
+            else port1.postMessage({ kind: 'end' });
+        } else finished.resolve();
+    };
+    let closed = false;
+    try {
+        serveArchive(
+            port2,
+            async (source, now, signal) => {
+                assert.equal(now, 1);
+                for await (const entry of source) entries.push(entry.name);
+                signal.throwIfAborted();
+                return new ArrayBuffer(22);
+            },
+            () => {
+                closed = true;
+            },
+        );
+        await finished.promise;
+        assert.deepEqual(entries, ['mimetype']);
+        assert.deepEqual(received, [
+            'ready',
+            { kind: 'next' },
+            { kind: 'next' },
+            { kind: 'done', bytes: new ArrayBuffer(22) },
+        ]);
+        assert.equal(closed, true);
+    } finally {
+        port1.close();
+        port2.close();
+    }
+});
+
+test('archive session cancels on an entry sent before a request', async () => {
+    const { port1, port2 } = new MessageChannel();
+    const closed = Promise.withResolvers<void>();
+    try {
+        serveArchive(
+            port2,
+            async () => {
+                throw new Error('Unexpected archive start.');
+            },
+            () => closed.resolve(),
+        );
+        port1.postMessage({ kind: 'entry', entry: { name: 'x', data: new Uint8Array() } });
+        await closed.promise;
+    } finally {
+        port1.close();
+        port2.close();
+    }
 });
