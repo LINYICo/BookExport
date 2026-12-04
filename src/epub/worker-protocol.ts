@@ -55,12 +55,17 @@ export function readArchiveResponse(value: unknown): ArchiveResponse | undefined
 
 export function serveArchive(
     port: Pick<MessagePort, 'onmessage' | 'onmessageerror' | 'postMessage' | 'close'>,
-    write: (entries: AsyncIterable<ZipEntry>, now: number, signal: AbortSignal) => Promise<ArrayBuffer>,
+    write: (
+        entries: AsyncIterable<ZipEntry>,
+        now: number,
+        signal: AbortSignal,
+    ) => Promise<ArrayBuffer>,
     close: () => void,
 ) {
     const controller = new AbortController();
     const { signal } = controller;
     let started = false;
+    let closed = false;
     let pending: ReturnType<typeof Promise.withResolvers<ZipEntry | undefined>> | undefined;
 
     async function* entries(): AsyncIterable<ZipEntry> {
@@ -77,13 +82,26 @@ export function serveArchive(
         }
     }
 
+    function finish() {
+        if (closed) return;
+        closed = true;
+        port.onmessage = null;
+        port.onmessageerror = null;
+        port.close();
+        close();
+    }
+
     function cancel() {
+        if (closed) return;
         controller.abort();
         pending?.resolve(undefined);
         pending = undefined;
         if (!started) {
-            port.close();
-            close();
+            try {
+                port.postMessage({ kind: 'failed' });
+            } finally {
+                finish();
+            }
         }
     }
 
@@ -97,13 +115,13 @@ export function serveArchive(
                 port.postMessage({ kind: 'failed' });
             } catch {}
         } finally {
-            port.close();
-            close();
+            finish();
         }
     }
 
     port.onmessageerror = cancel;
-    port.onmessage = ({ data }) => {
+    port.onmessage = ({ data }: MessageEvent<unknown>) => {
+        if (closed) return;
         const message = readArchiveRequest(data);
         if (message?.kind === 'start' && !started) {
             started = true;

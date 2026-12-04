@@ -20,8 +20,11 @@ async function connect(event: MessageEvent<unknown>) {
         worker.postMessage(port, [port]);
     } catch {
         worker?.terminate();
-        port.postMessage({ kind: 'failed' });
-        port.close();
+        try {
+            port.postMessage({ kind: 'failed' });
+        } finally {
+            port.close();
+        }
     }
 }
 

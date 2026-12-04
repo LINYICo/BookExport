@@ -332,3 +332,23 @@ test('a port rejects an attempt to switch resource session IDs', async () => {
     await closed.promise;
     assert.equal(signal?.aborted, true);
 });
+
+test('a completed port cannot restart its resource session', async () => {
+    const [client, server] = ports();
+    let downloads = 0;
+    serveResource(server, async () => {
+        downloads++;
+        return { status: 'downloaded', data: new Uint8Array() };
+    });
+    const id = crypto.randomUUID();
+    const reply = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    client.onMessage.addListener(() => reply.resolve());
+    client.onDisconnect.addListener(() => closed.resolve());
+    const message = { id, action: 'start', url, limit: 10 };
+    client.postMessage(message);
+    await reply.promise;
+    client.postMessage(message);
+    await closed.promise;
+    assert.equal(downloads, 1);
+});

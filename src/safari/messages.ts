@@ -22,7 +22,7 @@ export function resourceSessionId(value: unknown) {
         typeof value === 'object' &&
         'id' in value &&
         typeof value.id === 'string' &&
-        /^[\da-f-]{36}$/.test(value.id)
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.id)
     )
         return value.id;
 }

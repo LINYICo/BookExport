@@ -59,7 +59,12 @@ export function serveResource(
     function receive(message: unknown) {
         if (closed || busy) return;
         const session = resourceSessionId(message);
-        if (!session || (id && session !== id)) {
+        const start =
+            !!message &&
+            typeof message === 'object' &&
+            'action' in message &&
+            message.action === 'start';
+        if (!session || (id ? session !== id || start : !start)) {
             close();
             return;
         }
@@ -119,7 +124,7 @@ export async function receiveResource(
     } finally {
         port.onMessage.removeListener(receive);
         port.onDisconnect.removeListener(unavailable);
-        pending = undefined;
+        unavailable();
         disconnect(port);
     }
 }
