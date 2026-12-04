@@ -5,9 +5,8 @@ export const transferOverhead = chunkSize * 8;
 export const transferTimeout = 30000;
 export const sessionTimeout = transferTimeout + 5000;
 
-export function readTransferHeader(message: unknown, limit: number): ResourceResponse {
-    if (!message || typeof message !== 'object' || !('status' in message))
-        return { status: 'unavailable' };
+export function readTransferHeader(message: unknown, limit: number): ResourceResponse | undefined {
+    if (!message || typeof message !== 'object' || !('status' in message)) return;
     if (isResourceFailure(message.status)) return { status: message.status };
     if (
         message.status !== 'downloaded' ||
@@ -17,7 +16,7 @@ export function readTransferHeader(message: unknown, limit: number): ResourceRes
         message.size < 0 ||
         message.size > limit
     )
-        return { status: 'unavailable' };
+        return;
     return { status: 'downloaded', data: new Uint8Array(message.size) };
 }
 

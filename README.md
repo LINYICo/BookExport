@@ -67,8 +67,7 @@ The reader builds the EPUB directly with native Blob and compression APIs. Compr
 ├── src/
 │   ├── background.ts      Toolbar and resource authorization
 │   ├── content.ts         Reader and panel lifecycle
-│   ├── export.ts          Export interface
-│   ├── export/            Export pipeline and state
+│   ├── export.ts          Export pipeline and state
 │   ├── assets.ts          Resource queue and memory budget
 │   ├── resource.ts        Resource validation and retrieval
 │   ├── io.ts              Bounded reads and cancellable waits

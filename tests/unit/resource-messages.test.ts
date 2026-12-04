@@ -270,3 +270,20 @@ test('resource message failures do not leave a pending download', async () => {
     );
     assert.deepEqual(result, { status: 'unavailable' });
 });
+
+test('resource messages reject repeated chunk offsets', async () => {
+    const data = new Uint8Array(chunkSize + 1);
+    const handle = createResourceMessages(async () => ({ status: 'downloaded', data }));
+    const result = await fetchResourceByMessage(
+        async (message) => {
+            const reply = await handle(message, 'reader');
+            if (reply && typeof reply === 'object' && 'offset' in reply && reply.offset !== 0)
+                return { ...reply, offset: 0 };
+            return reply;
+        },
+        url,
+        data.length,
+        new AbortController().signal,
+    );
+    assert.deepEqual(result, { status: 'unavailable' });
+});

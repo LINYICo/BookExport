@@ -12,16 +12,15 @@ const CRC_TABLE = (() => {
 
 const checksumChunk = 4 * 1024 * 1024;
 
-async function crc32(bytes: Uint8Array, signal?: AbortSignal) {
+async function crc32(bytes: Uint8Array, signal: AbortSignal) {
     let crc = 0xffffffff;
     for (let start = 0; start < bytes.length; start += checksumChunk) {
         const end = Math.min(start + checksumChunk, bytes.length);
         for (let index = start; index < end; index++) {
-            const byte = bytes[index] ?? 0;
-            crc = (CRC_TABLE[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
+            crc = CRC_TABLE[(crc ^ bytes[index]!) & 0xff]! ^ (crc >>> 8);
         }
         if (end < bytes.length) await yieldTask(signal);
-        signal?.throwIfAborted();
+        signal.throwIfAborted();
     }
     return (crc ^ 0xffffffff) >>> 0;
 }
@@ -52,7 +51,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
     const centrals: Uint8Array<ArrayBuffer>[] = [];
     let offset = 0;
     for (const entry of entries) {
-        signal?.throwIfAborted();
+        abort.throwIfAborted();
         if (centrals.length >= 0xfffe)
             throw new Error('Too many files for a standard ZIP archive.');
         if (
@@ -66,7 +65,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         const nameBytes = encoder.encode(entry.name);
         if (nameBytes.length > 0xffff || entry.data.length >= 0xffffffff)
             throw new Error('A file exceeds the ZIP size limit.');
-        const checksum = await crc32(entry.data, signal);
+        const checksum = await crc32(entry.data, abort);
         let method = 0;
         let fileData = entry.data;
         if (entry.compress !== false && entry.data.length > 0) {
@@ -77,10 +76,9 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
                     controller.close();
                 },
             });
-            const stream = source.pipeThrough(
-                new CompressionStream('deflate-raw'),
-                signal ? { signal } : {},
-            );
+            const stream = source.pipeThrough(new CompressionStream('deflate-raw'), {
+                signal: abort,
+            });
             try {
                 fileData = await readBounded(new Response(stream), data.length - 1, abort);
                 method = 8;
@@ -90,7 +88,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
             }
         }
 
-        signal?.throwIfAborted();
+        abort.throwIfAborted();
         if (
             fileData.length >= 0xffffffff ||
             offset + 30 + nameBytes.length + fileData.length >= 0xffffffff
@@ -111,7 +109,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         local.set(nameBytes, 30);
         chunks.push(local, fileData.byteLength > checksumChunk ? new Blob([fileData]) : fileData);
         abort.throwIfAborted();
-        if (fileData.byteLength > checksumChunk) await yieldTask(signal);
+        if (fileData.byteLength > checksumChunk) await yieldTask(abort);
 
         const central = new Uint8Array(46 + nameBytes.length);
         const centralView = new DataView(central.buffer);
@@ -123,7 +121,7 @@ export async function buildZip(entries: Iterable<ZipEntry>, now: number, signal?
         centrals.push(central);
 
         offset += local.length + fileData.length;
-        if (centrals.length % 32 === 0) await yieldTask(signal);
+        if (centrals.length % 32 === 0) await yieldTask(abort);
     }
 
     const centralSize = centrals.reduce((sum, c) => sum + c.length, 0);

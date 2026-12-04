@@ -16,17 +16,6 @@ import { createTransferBudget, type TransferBudget } from './budget.ts';
 
 export const resourceMessage = 'book-resource-message';
 
-function resourceSessionId(value: unknown) {
-    if (
-        value &&
-        typeof value === 'object' &&
-        'id' in value &&
-        typeof value.id === 'string' &&
-        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.id)
-    )
-        return value.id;
-}
-
 type Session = {
     owner: string;
     release: () => void;
@@ -44,19 +33,26 @@ export function createResourceMessages(
     const sessions = new Map<string, Session>();
 
     function close(id: string, session: Session) {
-        if (sessions.get(id) !== session) return;
-        sessions.delete(id);
+        if (sessions.get(id) === session) {
+            sessions.delete(id);
+            clearTimeout(session.timer);
+            session.controller.abort();
+            delete session.data;
+        }
         if (!session.fetching) session.release();
-        clearTimeout(session.timer);
-        session.controller.abort();
-        delete session.data;
     }
 
     return async (message: unknown, owner: string): Promise<unknown> => {
-        const id = resourceSessionId(message);
-        if (!id || !message || typeof message !== 'object' || !('action' in message))
+        if (
+            !message ||
+            typeof message !== 'object' ||
+            !('id' in message) ||
+            typeof message.id !== 'string' ||
+            !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(message.id) ||
+            !('action' in message)
+        )
             return { status: 'policy' };
-        const { action } = message;
+        const { id, action } = message;
         const existing = sessions.get(id);
         if (action === 'start') {
             const request = resourceRequest(message);
@@ -84,10 +80,7 @@ export function createResourceMessages(
                 return { status: 'unavailable' };
             } finally {
                 session.fetching = false;
-                if (!session.data) {
-                    close(id, session);
-                    session.release();
-                }
+                if (!session.data) close(id, session);
             }
         }
         if (!existing || existing.owner !== owner) return { status: 'policy' };
@@ -133,12 +126,9 @@ export async function fetchResourceByMessage(
         const response = await receive('start', { url, limit });
         abort.throwIfAborted();
         const header = readTransferHeader(response, limit);
+        if (!header) return { status: 'unavailable' };
         if (header.status !== 'downloaded') {
-            complete =
-                !!response &&
-                typeof response === 'object' &&
-                'status' in response &&
-                response.status === header.status;
+            complete = true;
             return header;
         }
         const data = header.data;
