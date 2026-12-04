@@ -16,6 +16,17 @@ import { createTransferBudget, type TransferBudget } from './budget.ts';
 
 export const resourceMessage = 'book-resource-message';
 
+export function resourceSessionId(value: unknown) {
+    if (
+        value &&
+        typeof value === 'object' &&
+        'id' in value &&
+        typeof value.id === 'string' &&
+        /^[\da-f-]{36}$/.test(value.id)
+    )
+        return value.id;
+}
+
 type Session = {
     owner: string;
     release: () => void;
@@ -42,16 +53,10 @@ export function createResourceMessages(
     }
 
     return async (message: unknown, owner: string): Promise<unknown> => {
-        if (
-            !message ||
-            typeof message !== 'object' ||
-            !('id' in message) ||
-            typeof message.id !== 'string' ||
-            !/^[\da-f-]{36}$/.test(message.id) ||
-            !('action' in message)
-        )
+        const id = resourceSessionId(message);
+        if (!id || !message || typeof message !== 'object' || !('action' in message))
             return { status: 'policy' };
-        const { id, action } = message;
+        const { action } = message;
         const existing = sessions.get(id);
         if (action === 'start') {
             const request = resourceRequest(message);
@@ -106,16 +111,17 @@ export function createResourceMessages(
     };
 }
 
-export async function fetchTransfer(
-    request: (action: 'start' | 'next', fields: object) => Promise<unknown>,
-    close: () => void,
+export async function fetchResourceByMessage(
+    send: (message: unknown) => Promise<unknown>,
     url: string,
     limit: number,
     signal: AbortSignal,
     onTransportFailure?: () => void,
+    disconnect?: () => void,
 ): Promise<ResourceResponse> {
     signal.throwIfAborted();
     if (!validResourceLimit(limit)) return { status: 'limit' };
+    const id = crypto.randomUUID();
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), transferTimeout);
     const abort = AbortSignal.any([signal, timeout.signal]);
@@ -123,7 +129,7 @@ export async function fetchTransfer(
     const cancel = () => stopped.reject(abort.reason);
     abort.addEventListener('abort', cancel, { once: true });
     const receive = (action: 'start' | 'next', fields: object) =>
-        Promise.race([request(action, fields), stopped.promise]);
+        Promise.race([send({ type: resourceMessage, id, action, ...fields }), stopped.promise]);
     let complete = false;
     try {
         const response = await receive('start', { url, limit });
@@ -155,26 +161,13 @@ export async function fetchTransfer(
     } finally {
         clearTimeout(timer);
         abort.removeEventListener('abort', cancel);
-        if (!complete) close();
+        if (!complete) {
+            if (disconnect) disconnect();
+            else {
+                try {
+                    void send({ type: resourceMessage, id, action: 'cancel' }).catch(() => {});
+                } catch {}
+            }
+        }
     }
-}
-
-export function fetchResourceByMessage(
-    send: (message: unknown) => Promise<unknown>,
-    url: string,
-    limit: number,
-    signal: AbortSignal,
-) {
-    const id = crypto.randomUUID();
-    return fetchTransfer(
-        (action, fields) => send({ type: resourceMessage, id, action, ...fields }),
-        () => {
-            try {
-                void send({ type: resourceMessage, id, action: 'cancel' }).catch(() => {});
-            } catch {}
-        },
-        url,
-        limit,
-        signal,
-    );
 }

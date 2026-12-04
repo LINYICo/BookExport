@@ -8,7 +8,7 @@ import {
     serveResource,
 } from '../../src/safari/messaging.ts';
 import { chunkSize } from '../../src/safari/transfer.ts';
-import { createResourceMessages } from '../../src/safari/messages.ts';
+import { createResourceMessages, resourceMessage } from '../../src/safari/messages.ts';
 
 afterEach(() => {
     jest.useRealTimers();
@@ -54,6 +54,8 @@ function ports() {
 }
 
 const url = 'https://assets.weread.qq.com/fixture.png';
+const isNext = (message: unknown) =>
+    !!message && typeof message === 'object' && 'action' in message && message.action === 'next';
 
 function request(port: Port, limit: number, signal = new AbortController().signal) {
     return receiveResource(port, url, limit, signal);
@@ -88,7 +90,7 @@ test('Safari JSON ports reject oversized responses', async () => {
 test('Safari JSON ports reject invalid chunks and disconnect', async () => {
     const [client, server] = ports();
     server.onMessage.addListener((message) => {
-        if (message === 'next') server.postMessage({ offset: 0, chunk: '!!!!' });
+        if (isNext(message)) server.postMessage({ offset: 0, chunk: '!!!!' });
         else server.postMessage({ status: 'downloaded', size: 3 });
     });
     assert.deepEqual(await request(client, 10), { status: 'unavailable' });
@@ -141,7 +143,7 @@ test('Safari JSON ports reject repeated or out-of-order chunks', async () => {
     const [client, server] = ports();
     const data = new Uint8Array(chunkSize);
     server.onMessage.addListener((message) => {
-        if (message === 'next') server.postMessage({ offset: 0, chunk: data.toBase64() });
+        if (isNext(message)) server.postMessage({ offset: 0, chunk: data.toBase64() });
         else server.postMessage({ status: 'downloaded', size: chunkSize * 2 });
     });
     const result = await request(client, chunkSize * 2);
@@ -154,7 +156,7 @@ test('Cancelling between chunks stops further transfer', async () => {
     const data = new Uint8Array(chunkSize);
     let requests = 0;
     server.onMessage.addListener((message) => {
-        if (message !== 'next') {
+        if (!isNext(message)) {
             server.postMessage({ status: 'downloaded', size: chunkSize * 2 });
             return;
         }
@@ -215,7 +217,13 @@ test('A background transfer closes when its client stops requesting data', async
     client.onDisconnect.addListener(() => {
         closed = true;
     });
-    client.postMessage({ url, limit: 10 });
+    client.postMessage({
+        type: resourceMessage,
+        id: crypto.randomUUID(),
+        action: 'start',
+        url,
+        limit: 10,
+    });
     await Promise.resolve();
     await Promise.resolve();
     jest.advanceTimersByTime(35000);
@@ -275,7 +283,7 @@ test('a disconnected port after its header recovers through request reply', asyn
             connections++;
             const [client, server] = ports();
             server.onMessage.addListener((message) => {
-                if (message === 'next') server.disconnect();
+                if (isNext(message)) server.disconnect();
                 else server.postMessage({ status: 'downloaded', size: data.length });
             });
             return client;
@@ -305,4 +313,22 @@ test('a server failure does not select the fallback transport', async () => {
     assert.deepEqual(await fetchAsset(url, 100, signal), { status: 'rate-limited' });
     assert.deepEqual(await fetchAsset(url, 100, signal), { status: 'rate-limited' });
     assert.equal(connections, 2);
+});
+
+test('a port rejects an attempt to switch resource session IDs', async () => {
+    const [client, server] = ports();
+    let signal: AbortSignal | undefined;
+    serveResource(server, async (_url, _limit, current) => {
+        signal = current;
+        return { status: 'downloaded', data: new Uint8Array([1]) };
+    });
+    const reply = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    client.onMessage.addListener(() => reply.resolve());
+    client.onDisconnect.addListener(() => closed.resolve());
+    client.postMessage({ id: crypto.randomUUID(), action: 'start', url, limit: 10 });
+    await reply.promise;
+    client.postMessage({ id: crypto.randomUUID(), action: 'next', offset: 0 });
+    await closed.promise;
+    assert.equal(signal?.aborted, true);
 });

@@ -1,14 +1,13 @@
 import type { Port } from './browser.ts';
-import { createResourceMessages, fetchResourceByMessage, fetchTransfer } from './messages.ts';
+import { createResourceMessages, fetchResourceByMessage, resourceSessionId } from './messages.ts';
 import {
     downloadResource,
-    resourceRequest,
     validResourceLimit,
     type FetchAsset,
     type ResourceResponse,
 } from '../resource.ts';
 
-import { chunkSize, sessionTimeout } from './transfer.ts';
+import { sessionTimeout } from './transfer.ts';
 
 import { createTransferBudget, type TransferBudget } from './budget.ts';
 
@@ -26,11 +25,9 @@ export function serveResource(
     budget: TransferBudget = createTransferBudget(),
 ) {
     const handle = createResourceMessages(fetchAsset, budget);
-    const id = crypto.randomUUID();
-    let started = false;
+    let id: string | undefined;
     let closed = false;
     let busy = false;
-    let offset = 0;
     const deadline = setTimeout(close, sessionTimeout);
 
     function stop() {
@@ -39,7 +36,7 @@ export function serveResource(
         clearTimeout(deadline);
         port.onMessage.removeListener(receive);
         port.onDisconnect.removeListener(stop);
-        void handle({ id, action: 'cancel' }, id);
+        if (id) void handle({ id, action: 'cancel' }, id);
     }
 
     function close() {
@@ -47,10 +44,10 @@ export function serveResource(
         disconnect(port);
     }
 
-    async function reply(message: unknown) {
+    async function reply(message: unknown, owner: string) {
         busy = true;
         try {
-            const response = await handle(message, id);
+            const response = await handle(message, owner);
             if (!closed) port.postMessage(response);
         } catch {
             close();
@@ -61,14 +58,13 @@ export function serveResource(
 
     function receive(message: unknown) {
         if (closed || busy) return;
-        if (!started) {
-            started = true;
-            const request = resourceRequest(message);
-            void reply({ ...request, id, action: 'start' });
-        } else if (message === 'next') {
-            void reply({ id, action: 'next', offset });
-            offset += chunkSize;
+        const session = resourceSessionId(message);
+        if (!session || (id && session !== id)) {
+            close();
+            return;
         }
+        id = session;
+        void reply(message, session);
     }
 
     port.onDisconnect.addListener(stop);
@@ -112,13 +108,13 @@ export async function receiveResource(
     port.onMessage.addListener(receive);
     port.onDisconnect.addListener(unavailable);
     try {
-        return await fetchTransfer(
-            (action, fields) => request(action === 'start' ? fields : 'next'),
-            () => disconnect(port),
+        return await fetchResourceByMessage(
+            request,
             url,
             limit,
             signal,
             onTransportFailure,
+            () => disconnect(port),
         );
     } finally {
         port.onMessage.removeListener(receive);
