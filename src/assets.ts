@@ -1,4 +1,4 @@
-import { type EpubAsset } from './epub/builder.ts';
+import type { EpubAsset } from './epub/builder.ts';
 import { wait } from './io.ts';
 import {
     resourceFormat,
@@ -78,7 +78,7 @@ export function createAssetQueue(
             if (!job) return;
             if (limit <= 0) {
                 job.status = 'limit';
-                job.limitedAt = 0;
+                if (allowance(budget) > 0) job.limitedAt = 0;
                 continue;
             }
             const task = download(job, limit).finally(() => {
@@ -108,7 +108,7 @@ export function createAssetQueue(
                 const kind = resourceFormat(result.data);
                 if (
                     !kind ||
-                    ![...job.kinds].some((expected) => matchesKind(kind.mediaType, expected))
+                    !job.kinds.values().some((expected) => matchesKind(kind.mediaType, expected))
                 ) {
                     if (kind) job.mismatchedType = kind.mediaType;
                     job.status = 'unsupported';
@@ -125,7 +125,7 @@ export function createAssetQueue(
         } catch {
             job.status = signal.aborted ? 'cancelled' : 'unavailable';
         } finally {
-            if (job.status === 'limit' && limit < maxResource) job.limitedAt = limit;
+            if (job.status === 'limit' && limit < allowance(budget)) job.limitedAt = limit;
             reserved -= reservation;
             if (pending.length && active.size < concurrency) queueMicrotask(pump);
         }
@@ -206,7 +206,7 @@ export function createAssetQueue(
             if (asset && (!usedPaths || usedPaths.has('../' + asset.href))) assets.push(asset);
             const failure =
                 status === 'downloaded'
-                    ? asset && [...kinds].some((kind) => !matchesKind(asset.mediaType, kind))
+                    ? asset && kinds.values().some((kind) => !matchesKind(asset.mediaType, kind))
                         ? 'unsupported'
                         : undefined
                     : status;
@@ -253,10 +253,11 @@ export function createAssetQueue(
 
         for (let pass = 0; pass < 2; pass++) {
             signal.throwIfAborted();
-            if (rateLimited) return;
+            const maximum = allowance(budget);
             if (
-                ![...jobs.values()].some(
-                    (job) => job.status === 'limit' && job.limitedAt !== undefined,
+                rateLimited ||
+                !jobs.values().some(
+                    (job) => job.limitedAt !== undefined && job.limitedAt < maximum,
                 )
             )
                 return;
@@ -277,10 +278,9 @@ export function createAssetQueue(
             let retried = false;
             for (const job of jobs.values()) {
                 if (rateLimited) break;
+                if (job.limitedAt === undefined) continue;
                 const limit = allowance(budget - retained);
                 if (
-                    job.status !== 'limit' ||
-                    job.limitedAt === undefined ||
                     limit <= job.limitedAt ||
                     !used.has('../pending/' + job.index)
                 )

@@ -56,6 +56,7 @@ export function httpsURL(value: string, base?: string) {
 }
 
 export function resourceURL(value: string, base?: string) {
+    if (value.trimStart().startsWith('#')) return;
     const url = httpsURL(value, base);
     if (
         !url ||
@@ -78,10 +79,8 @@ function sourceSetURL(value: string, base: string) {
             tokens.lastIndex = comma < 0 ? end : end + 1;
             if (descriptor && !/^(?:[1-9]\d*w|(?:\d+|\d*\.\d+)x)$/.test(descriptor)) continue;
         }
-        if (!candidate.startsWith('#')) {
-            const address = resourceURL(candidate, base);
-            if (address) return address;
-        }
+        const address = resourceURL(candidate, base);
+        if (address) return address;
     }
 }
 
@@ -90,10 +89,8 @@ export function imageSource(src: string, deferred: string, base: string, sets: s
         const original = resourceURL(src.trim(), base);
         if (original) return original;
     }
-    if (!deferred.trim().startsWith('#')) {
-        const fallback = resourceURL(deferred.trim(), base);
-        if (fallback) return fallback;
-    }
+    const fallback = resourceURL(deferred, base);
+    if (fallback) return fallback;
     for (const set of sets) {
         const candidate = sourceSetURL(set, base);
         if (candidate) return candidate;

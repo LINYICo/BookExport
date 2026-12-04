@@ -75,6 +75,8 @@ test('HTTPS links and resource addresses use distinct host and fragment policies
     assert.equal(httpsURL(address)?.href, address);
     assert.equal(resourceURL(address), undefined);
     assert.equal(httpsURL('#chapter', base)?.hash, '#chapter');
+    assert.equal(resourceURL('#chapter', base), undefined);
+    assert.equal(resourceURL('  #chapter', base), undefined);
     assert.equal(httpsURL(''), undefined);
     assert.equal(httpsURL('invalid relative URL'), undefined);
     assert.equal(httpsURL('http://weread.qq.com/'), undefined);
@@ -697,4 +699,24 @@ test('settled resource results transfer ownership and release queue indexes', as
     assert.deepEqual(output.assets[0]?.data, png);
     assert.equal(queue.path('one.png', base), undefined);
     assert.equal(queue.result().assets.length, 0);
+});
+
+test('budget recovery skips resources that already received the maximum possible allowance', async () => {
+    let reads = 0;
+    const queue = createAssetQueue(
+        async () => {
+            reads++;
+            return { status: 'limit' };
+        },
+        testController.signal,
+        () => 0,
+        { budget: 12, maxResource: 8 },
+    );
+    await queue.add(['oversized.png'], base);
+    await queue.drain();
+    await queue.recoverBudget(() => {
+        assert.fail('No additional resource budget can be recovered.');
+    });
+    assert.equal(reads, 1);
+    assert.equal(queue.result().failures.limit, 1);
 });

@@ -10,6 +10,8 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Optimizations
 
+- Skip budget recovery scans when no resource can receive a larger allowance.
+- Use lazy iteration for resource kinds and chapter headings.
 - Hash complete chapter blocks directly and allocate padding only for the final blocks.
 - Reuse chapter signing timestamps and document attribute filters.
 - Share stylesheets without external references across chapter URLs and avoid redundant language scans.
@@ -21,6 +23,7 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Fixes
 
+- Reject fragment-only resource references without requesting chapter documents.
 - Restore lazy DOM initialization for reader failures.
 - Preserve approved responsive illustration URLs when the original image source is unavailable.
 - Resolve deferred illustrations against approved chapter bases and preserve canonical CDN addresses when catalog entries contain relative archive paths.

@@ -64,9 +64,11 @@ export function prepareChapter({
     const attributes = Object.fromEntries(
         Array.from(body.attributes, ({ name, value }) => [name, value]),
     );
-    const hasHeading = Array.from(body.querySelectorAll('h1, h2, h3, h4, h5, h6')).some(
-        (heading) => heading.textContent.trim() === chapter.title.trim(),
-    );
+    const title = chapter.title.trim();
+    const hasHeading = body
+        .querySelectorAll('h1, h2, h3, h4, h5, h6')
+        .values()
+        .some((heading) => heading.textContent.trim() === title);
     const source = Array.from(body.childNodes, (node) => serializer.serializeToString(node)).join(
         '',
     );

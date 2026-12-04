@@ -169,7 +169,7 @@ export function createEbookExport({
 
                 const markup = serializer.serializeToString(body);
                 retainText(markup.length + parsed.embeddedCss.length);
-                chapters.push({
+                const current: (typeof chapters)[number] = {
                     ...parsed,
                     title: chapter.title || String(chapter.chapterUid),
                     markup,
@@ -179,11 +179,11 @@ export function createEbookExport({
                         body.id,
                         ...Array.from(body.querySelectorAll('[id]'), (node) => node.id),
                     ]),
-                });
+                };
+                chapters.push(current);
                 const references = discoverResources(parsed.base, (resolve, use) =>
                     chapterResources(body, parsed.embeddedCss, resolve, use),
                 );
-                const current = chapters.at(-1)!;
                 current.resources = references.length > 0;
                 const [, style] = await Promise.all([
                     queue.add(references, parsed.base),
@@ -252,7 +252,7 @@ export function createEbookExport({
             });
             update({ stage: 'packaging', message: 'Packaging EPUB…' });
             const documents = chapterIndex(chapters);
-            const outputSerializer = serializer ?? new XMLSerializer();
+            const outputSerializer = serializer!;
             const completed: EpubChapter[] = [];
             const usedPaths = new Set<string>();
             const use = (path: string) => usedPaths.add(path);
