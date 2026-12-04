@@ -122,15 +122,8 @@ export async function fetchTransfer(
     const stopped = Promise.withResolvers<never>();
     const cancel = () => stopped.reject(abort.reason);
     abort.addEventListener('abort', cancel, { once: true });
-    let transportFailed = false;
-    const receive = async (action: 'start' | 'next', fields: object) => {
-        try {
-            return await Promise.race([request(action, fields), stopped.promise]);
-        } catch (error) {
-            transportFailed = true;
-            throw error;
-        }
-    };
+    const receive = (action: 'start' | 'next', fields: object) =>
+        Promise.race([request(action, fields), stopped.promise]);
     let complete = false;
     try {
         const response = await receive('start', { url, limit });
@@ -148,6 +141,7 @@ export async function fetchTransfer(
         for (let offset = 0; offset < data.length;) {
             abort.throwIfAborted();
             const next = readTransferChunk(data, offset, await receive('next', { offset }));
+            abort.throwIfAborted();
             if (next === undefined) return { status: 'unavailable' };
             offset = next;
         }
@@ -156,7 +150,7 @@ export async function fetchTransfer(
         return { status: 'downloaded', data };
     } catch {
         signal.throwIfAborted();
-        if (transportFailed || timeout.signal.aborted) onTransportFailure?.();
+        onTransportFailure?.();
         return { status: timeout.signal.aborted ? 'timeout' : 'unavailable' };
     } finally {
         clearTimeout(timer);

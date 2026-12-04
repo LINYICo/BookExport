@@ -104,8 +104,11 @@ export function createEbookExport({
                 throw new ExportError('Sign in to WeRead, refresh the reader page, and retry.');
             const catalog = await client.catalog(book.bookId);
             if (!catalog.length) throw new ExportError('No chapters are available to export.');
-            const chapters: ChapterDocument[] = [];
-            const serializer = new XMLSerializer();
+            const chapters: (ChapterDocument & {
+                stylesheet: number | undefined;
+                resources: boolean;
+            })[] = [];
+            let serializer: XMLSerializer | undefined;
             const parentIndices = new Map(
                 catalog.map((chapter, index) => [String(Number(chapter.chapterUid)), index]),
             );
@@ -116,8 +119,6 @@ export function createEbookExport({
                     throw new ExportError('The book text exceeds the export size limit.');
             }
             const stylesheetIndices = new Map<string, number>();
-            const chapterStyles: (number | undefined)[] = [];
-            const chaptersWithResources = new Set<number>();
             const stylesheetCache = createStylesheetCache();
             total = catalog.length;
             update({ stage: 'chapters', message: 'Downloading chapters' });
@@ -134,6 +135,7 @@ export function createEbookExport({
                     }
                 }
                 const source = await client.chapter(book, chapter);
+                serializer ??= new XMLSerializer();
                 const { body, ...parsed } = parseChapter(
                     source,
                     readerUrl,
@@ -155,6 +157,8 @@ export function createEbookExport({
                     ...parsed,
                     title: chapter.title || String(chapter.chapterUid),
                     markup,
+                    stylesheet: undefined,
+                    resources: false,
                     anchors: new Set([
                         body.id,
                         ...Array.from(body.querySelectorAll('[id]'), (node) => node.id),
@@ -163,7 +167,8 @@ export function createEbookExport({
                 const references = discoverResources(parsed.base, (resolve, use) =>
                     chapterResources(body, parsed.embeddedCss, resolve, use),
                 );
-                if (references.length) chaptersWithResources.add(chapters.length - 1);
+                const current = chapters.at(-1)!;
+                current.resources = references.length > 0;
                 const [, style] = await Promise.all([
                     queue.add(references, parsed.base),
                     wait(shardDelayMs(), signal).then(() => client.css(book, chapter)),
@@ -191,7 +196,7 @@ export function createEbookExport({
                     }
                     stylesheetCache.set(style.css, parsed.base, index);
                 }
-                chapterStyles.push(index);
+                current.stylesheet = index;
                 done = chapters.length;
                 onStateChange();
             }
@@ -199,7 +204,7 @@ export function createEbookExport({
             stylesheetCache.clear();
             const { fallbackStyle, stylesheetMissing } = completeChapterStyles(
                 stylesheetIndices,
-                chapterStyles,
+                chapters.map(({ stylesheet }) => stylesheet),
             );
             await yieldTask(signal);
             signal.throwIfAborted();
@@ -209,9 +214,9 @@ export function createEbookExport({
 
             const parser = new DOMParser();
             await queue.recoverBudget(async (resolve, use) => {
-                for (const index of chaptersWithResources) {
+                for (const [index, bodyChapter] of chapters.entries()) {
+                    if (!bodyChapter.resources) continue;
                     signal.throwIfAborted();
-                    const bodyChapter = chapters[index]!;
                     const body = readChapterBody(parser, bodyChapter);
                     chapterResources(
                         body,
@@ -229,6 +234,7 @@ export function createEbookExport({
             });
             update({ stage: 'packaging', message: 'Packaging EPUB…' });
             const documents = chapterIndex(chapters);
+            const outputSerializer = serializer ?? new XMLSerializer();
             const completed: EpubChapter[] = [];
             const usedPaths = new Set<string>();
             const use = (path: string) => usedPaths.add(path);
@@ -236,7 +242,7 @@ export function createEbookExport({
                 signal.throwIfAborted();
                 const prepared = prepareChapter({
                     parser,
-                    serializer,
+                    serializer: outputSerializer,
                     chapter,
                     index,
                     chapters,
@@ -247,7 +253,7 @@ export function createEbookExport({
                 const parent = parentIndices.get(String(catalog[index]?.parentChapterUid ?? ''));
                 completed.push({
                     ...prepared,
-                    stylesheet: chapterStyles[index] ?? fallbackStyle,
+                    stylesheet: chapter.stylesheet ?? fallbackStyle,
                     ...(parent !== undefined && parent < index ? { parent } : {}),
                     ...(catalog[index]?.sections ? { sections: catalog[index].sections } : {}),
                 });
@@ -267,7 +273,8 @@ export function createEbookExport({
                 );
                 if (index % 16 === 15) await yieldTask(signal);
             }
-            const { assets, unavailable, omitted, rateLimited, failures } = queue.takeResult(usedPaths);
+            const { assets, unavailable, omitted, rateLimited, failures } =
+                queue.takeResult(usedPaths);
             const chapterLanguages = new Set(
                 chapters.map(({ language }) => language).filter(Boolean),
             );
@@ -278,7 +285,6 @@ export function createEbookExport({
                     : undefined) ??
                 'und';
             chapters.length = 0;
-            chaptersWithResources.clear();
             stylesheetIndices.clear();
             documents.clear();
             parentIndices.clear();

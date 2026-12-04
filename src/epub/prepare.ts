@@ -7,8 +7,8 @@ export function discoverResources(
     base: string,
     rewrite: (resolve: ResolveResource, use: (path: string) => void) => void,
 ) {
-    const candidates = new Map<string, ResourceReference>();
-    const paths = new Map<string, string>();
+    const candidates = new Map<string, string>();
+    const pending = new Map<string, ResourceReference>();
     const references: ResourceReference[] = [];
     rewrite(
         (value, kind) => {
@@ -18,19 +18,16 @@ export function discoverResources(
                 return;
             }
             const key = (kind ?? '') + ':' + url;
-            const existing = paths.get(key);
+            const existing = candidates.get(key);
             if (existing) return existing;
-            const path = '../candidate/' + paths.size;
-            paths.set(key, path);
-            candidates.set(path, { value: url, kind });
+            const path = '../candidate/' + candidates.size;
+            candidates.set(key, path);
+            pending.set(path, { value: url, kind });
             return path;
         },
         (path) => {
-            const reference = candidates.get(path);
-            if (reference) {
-                candidates.delete(path);
-                references.push(reference);
-            }
+            const reference = pending.get(path);
+            if (reference && pending.delete(path)) references.push(reference);
         },
     );
     return references;

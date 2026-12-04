@@ -56,12 +56,8 @@ function md5Digest(bytes: Uint8Array) {
     }
 
     const digest = new Uint8Array(16);
-    [a0, b0, c0, d0].forEach((word, i) => {
-        digest[i * 4] = word & 0xff;
-        digest[i * 4 + 1] = (word >>> 8) & 0xff;
-        digest[i * 4 + 2] = (word >>> 16) & 0xff;
-        digest[i * 4 + 3] = (word >>> 24) & 0xff;
-    });
+    const view = new DataView(digest.buffer);
+    [a0, b0, c0, d0].forEach((word, i) => view.setUint32(i * 4, word, true));
     return digest;
 }
 
@@ -88,10 +84,7 @@ export function wereadE(value: string | number) {
     }
 
     result += typeFlag + '2' + hash.slice(-2);
-    chunks.forEach((chunk, index) => {
-        result += chunk.length.toString(16).padStart(2, '0') + chunk;
-        if (index < chunks.length - 1) result += 'g';
-    });
+    result += chunks.map((chunk) => chunk.length.toString(16).padStart(2, '0') + chunk).join('g');
     if (result.length < 20) result += hash.slice(0, 20 - result.length);
     result += md5Hex(result).slice(0, 3);
     return result;
@@ -99,15 +92,8 @@ export function wereadE(value: string | number) {
 
 type QueryValue = string | number | boolean | null | undefined;
 
-function jsString(value: QueryValue) {
-    if (value === true) return 'true';
-    if (value === false) return 'false';
-    if (value === null || value === undefined) return 'null';
-    return String(value);
-}
-
 function quoteParam(value: QueryValue) {
-    return encodeURIComponent(jsString(value)).replace(
+    return encodeURIComponent(String(value ?? null)).replace(
         /[!'()*]/g,
         (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase(),
     );

@@ -49,7 +49,9 @@ export function parseChapter(
     const canonical = root.querySelector('link[rel="canonical"]')?.getAttribute('href');
     const catalog = catalogHref?.trim() ?? '';
     const archiveBase = 'https://bookexport.invalid/';
-    const catalogURL = /^(?:https:\/\/|\/\/)/i.test(catalog) ? httpsURL(catalog, readerUrl) : undefined;
+    const catalogURL = /^(?:https:\/\/|\/\/)/i.test(catalog)
+        ? httpsURL(catalog, readerUrl)
+        : undefined;
     const href =
         catalogURL ??
         httpsURL(canonical ?? '', readerUrl) ??

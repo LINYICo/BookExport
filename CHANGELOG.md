@@ -4,6 +4,10 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ## Unreleased
 
+- Keep chapter stylesheet and resource tracking with each chapter.
+- Simplify resource transfer cancellation and protocol encoding.
+- Restore lazy DOM initialization for reader failures.
+
 ### Improvements
 
 - Report resource failure counts by cause without exposing resource URLs.
