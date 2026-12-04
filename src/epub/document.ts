@@ -114,10 +114,7 @@ export function parseChapter(
         }
         for (const attribute of Array.from(element.attributes)) {
             const { name, value, namespaceURI, localName } = attribute;
-            if (
-                name.toLowerCase().startsWith('on') ||
-                removedAttributes.has(name)
-            ) {
+            if (name.toLowerCase().startsWith('on') || removedAttributes.has(name)) {
                 element.removeAttributeNode(attribute);
                 continue;
             }

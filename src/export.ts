@@ -193,9 +193,11 @@ export function createEbookExport({
                     style.status === 'ok' ? stylesheetCache.get(style.css, parsed.base) : undefined;
                 if (style.status === 'ok' && index === undefined) {
                     const styleReferences: ResourceReference[] = [];
+                    let hasReferences = false;
                     const css = rewriteCss(
                         style.css,
                         (value, kind) => {
+                            hasReferences = true;
                             const url = resourceURL(value, parsed.base);
                             if (!url) styleReferences.push({ value, kind });
                             return url;
@@ -210,7 +212,7 @@ export function createEbookExport({
                         index = stylesheetIndices.size;
                         stylesheetIndices.set(css, index);
                     }
-                    stylesheetCache.set(style.css, parsed.base, index);
+                    stylesheetCache.set(style.css, hasReferences ? parsed.base : '', index);
                 }
                 current.stylesheet = index;
                 done = chapters.length;
@@ -291,13 +293,11 @@ export function createEbookExport({
             }
             const { assets, unavailable, omitted, rateLimited, failures } =
                 queue.takeResult(usedPaths);
-            const chapterLanguages = new Set(
-                chapters.map(({ language }) => language).filter(Boolean),
-            );
+            const firstLanguage = chapters[0]?.language;
             const language =
                 book.language ??
-                (chapterLanguages.size === 1 && chapters.every(({ language }) => language)
-                    ? [...chapterLanguages][0]
+                (chapters.every(({ language }) => language === firstLanguage)
+                    ? firstLanguage
                     : undefined) ??
                 'und';
             chapters.length = 0;

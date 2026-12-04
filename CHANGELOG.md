@@ -12,6 +12,7 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 - Hash complete chapter blocks directly and allocate padding only for the final blocks.
 - Reuse chapter signing timestamps and document attribute filters.
+- Share stylesheets without external references across chapter URLs and avoid redundant language scans.
 - Use a single bounded resource message transport and remove the redundant Port implementation.
 - Keep stylesheet and resource tracking with each chapter.
 - Simplify WeRead protocol encoding.

@@ -88,8 +88,9 @@ export function createStylesheetCache(maxEntries = 8, maxCharacters = 128 * 1024
 
     return {
         get(source: string, base: string) {
-            if (source.length + base.length > maxCharacters) return;
-            const id = key(source, base);
+            if (source.length > maxCharacters) return;
+            const exact = source.length + base.length <= maxCharacters ? key(source, base) : '';
+            const id = entries.has(exact) ? exact : key(source, '');
             const index = entries.get(id);
             if (index === undefined) return;
             entries.delete(id);

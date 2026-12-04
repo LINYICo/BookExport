@@ -38,3 +38,13 @@ test('stylesheet cache retains nonadjacent styles and distinguishes document bas
     cache.clear();
     assert.equal(cache.get('a', 'base1'), undefined);
 });
+
+test('stylesheet cache shares styles independent of their document base', () => {
+    const cache = createStylesheetCache(3, 100);
+    cache.set('body{color:red}', '', 0);
+    assert.equal(cache.get('body{color:red}', 'https://weread.qq.com/book/a.xhtml'), 0);
+    assert.equal(cache.get('body{color:red}', 'https://weread.qq.com/book/b.xhtml'), 0);
+    assert.equal(cache.get('body{color:red}', 'x'.repeat(200)), 0);
+    cache.set('body{background:url(a.png)}', 'base1', 1);
+    assert.equal(cache.get('body{background:url(a.png)}', 'base2'), undefined);
+});
