@@ -95,6 +95,14 @@ test('md5Hex matches known vectors and Node crypto', () => {
     assert.equal(md5Hex(bytes), expected);
 });
 
+test('MD5 matches Node crypto at padding boundaries and for byte views', () => {
+    for (const size of [0, 1, 55, 56, 63, 64, 65, 119, 120, 127, 128, 129, 1024 * 1024]) {
+        const bytes = Uint8Array.from({ length: size + 7 }, (_, index) => index % 251);
+        const view = bytes.subarray(3, size + 3);
+        assert.equal(md5Hex(view), crypto.createHash('md5').update(view).digest('hex'));
+    }
+});
+
 test('wereadE matches reference vectors for numeric, multi-block, and Unicode input', () => {
     for (const [input, expected] of Object.entries(GOLDEN_E)) {
         assert.equal(wereadE(input), expected, input);

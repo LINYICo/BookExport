@@ -33,9 +33,7 @@ const files = new Set([
     ...Object.values(manifest.action.default_icon),
 ]);
 for (const file of files) {
-    if (
-        !/^(?:LICENSE|manifest\.json|(?:background|content)\.js|icons\/icon\d+\.png)$/.test(file)
-    )
+    if (!/^(?:LICENSE|manifest\.json|(?:background|content)\.js|icons\/icon\d+\.png)$/.test(file))
         throw new Error('Unexpected release file: ' + file);
     const info = await stat(join('extension', file));
     if (!info.isFile() || !info.size) throw new Error('Missing or empty release file: ' + file);

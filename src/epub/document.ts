@@ -2,6 +2,16 @@ import { httpsURL, imageSource } from '../resource.ts';
 import { escapeXml, languageTag, validXmlText } from '../text.ts';
 import { rewriteCss, type ResolveResource } from './css.ts';
 
+const removedAttributes = new Set([
+    'srcset',
+    'data-srcset',
+    'data-src',
+    'poster',
+    'ping',
+    'background',
+    'xml:base',
+]);
+
 export function parseChapter(
     source: string,
     readerUrl: string,
@@ -106,9 +116,7 @@ export function parseChapter(
             const { name, value, namespaceURI, localName } = attribute;
             if (
                 name.toLowerCase().startsWith('on') ||
-                ['srcset', 'data-srcset', 'data-src', 'poster', 'ping', 'background', 'xml:base'].includes(
-                    name,
-                )
+                removedAttributes.has(name)
             ) {
                 element.removeAttributeNode(attribute);
                 continue;

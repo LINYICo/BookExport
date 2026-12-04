@@ -24,10 +24,7 @@ function nativeOnly(): Plugin {
     };
 }
 
-function entry(
-    name: 'content' | 'background',
-    format: 'iife' | 'es',
-): ExtensionEntry {
+function entry(name: 'content' | 'background', format: 'iife' | 'es'): ExtensionEntry {
     return {
         input: 'src/' + name + '.ts',
         platform: 'browser',

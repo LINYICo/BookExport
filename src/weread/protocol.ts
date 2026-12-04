@@ -1,27 +1,25 @@
-const MD5_SHIFT = [
-    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
-    14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21,
-    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
-];
+const MD5_SHIFT = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+const encoder = new TextEncoder();
 const MD5_K = new Uint32Array(64);
 for (let i = 0; i < 64; i++) MD5_K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000);
 
 function md5Digest(bytes: Uint8Array) {
-    const padded = new Uint8Array((((bytes.length + 8) >> 6) + 1) << 6);
-    padded.set(bytes);
-    padded[bytes.length] = 0x80;
-    const bitLength = bytes.length * 8;
-    padded[padded.length - 8] = bitLength & 0xff;
-    padded[padded.length - 7] = (bitLength >>> 8) & 0xff;
-    padded[padded.length - 6] = (bitLength >>> 16) & 0xff;
-    padded[padded.length - 5] = (bitLength >>> 24) & 0xff;
+    const complete = bytes.length - (bytes.length % 64);
+    const remaining = bytes.length - complete;
+    const tail = new Uint8Array(remaining < 56 ? 64 : 128);
+    tail.set(bytes.subarray(complete));
+    tail[remaining] = 0x80;
+    const padding = new DataView(tail.buffer);
+    padding.setBigUint64(tail.length - 8, BigInt(bytes.length) * 8n, true);
 
     let a0 = 0x67452301,
         b0 = 0xefcdab89,
         c0 = 0x98badcfe,
         d0 = 0x10325476;
-    const words = new DataView(padded.buffer);
-    for (let offset = 0; offset < padded.length; offset += 64) {
+    const input = new DataView(bytes.buffer, bytes.byteOffset, complete);
+    for (let offset = 0; offset < complete + tail.length; offset += 64) {
+        const words = offset < complete ? input : padding;
+        const start = offset < complete ? offset : offset - complete;
         let a = a0,
             b = b0,
             c = c0,
@@ -41,11 +39,11 @@ function md5Digest(bytes: Uint8Array) {
                 f = c ^ (b | ~d);
                 g = (7 * i) % 16;
             }
-            const sum = (a + f + (MD5_K[i] ?? 0) + words.getUint32(offset + g * 4, true)) | 0;
+            const sum = (a + f + MD5_K[i]! + words.getUint32(start + g * 4, true)) | 0;
             const oldD = d;
             d = c;
             c = b;
-            const shift = MD5_SHIFT[i] ?? 0;
+            const shift = MD5_SHIFT[((i >> 4) << 2) + (i & 3)]!;
             b = (b + ((sum << shift) | (sum >>> (32 - shift)))) | 0;
             a = oldD;
         }
@@ -62,7 +60,7 @@ function md5Digest(bytes: Uint8Array) {
 }
 
 export function md5Hex(input: string | Uint8Array) {
-    return md5Digest(typeof input === 'string' ? new TextEncoder().encode(input) : input).toHex();
+    return md5Digest(typeof input === 'string' ? encoder.encode(input) : input).toHex();
 }
 
 export function wereadE(value: string | number) {
@@ -136,11 +134,12 @@ export function buildContentParams({
     style?: boolean;
     sc?: number;
 }) {
-    let ctValue = Math.floor(now / 1000);
-    let ct = String(ctValue);
-    if (wereadE(ct) === psvts) {
-        ctValue += 1;
-        ct = String(ctValue);
+    const seconds = Math.floor(now / 1000);
+    let ct = String(seconds);
+    let pc = wereadE(ct);
+    if (pc === psvts) {
+        ct = String(seconds + 1);
+        pc = wereadE(ct);
     }
     const params = {
         b: wereadE(bookId),
@@ -148,7 +147,7 @@ export function buildContentParams({
         r: String(Math.floor(random * 10000) ** 2),
         ct,
         ps: psvts,
-        pc: wereadE(ct),
+        pc,
         sc,
         prevChapter: false,
         st: style ? 1 : 0,
