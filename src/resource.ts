@@ -75,9 +75,15 @@ export function resourceURL(value: string, base?: string) {
 }
 
 export function imageSource(src: string, deferred: string, base: string) {
-    const absolute = (value: string) =>
-        /^(?:https:\/\/|\/\/)/i.test(value.trim()) ? resourceURL(value.trim(), base) : undefined;
-    return absolute(src) ?? absolute(deferred) ?? src;
+    if (/^(?:https:\/\/|\/\/)/i.test(src.trim())) {
+        const original = resourceURL(src.trim(), base);
+        if (original) return original;
+    }
+    if (!deferred.trim().startsWith('#')) {
+        const fallback = resourceURL(deferred.trim(), base);
+        if (fallback) return fallback;
+    }
+    return src;
 }
 
 export function validResourceLimit(limit: unknown): limit is number {

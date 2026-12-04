@@ -18,6 +18,21 @@ test('original CDN src takes precedence over a conflicting deferred source', () 
     assert.equal(imageSource('../image.png', 'https://example.com/other', base), '../image.png');
 });
 
+test('relative deferred images resolve against an approved chapter base', () => {
+    const base = 'https://res.weread.qq.com/books/Text/chapter.xhtml';
+    const deferred = '../Images/figure.png?token=fixture';
+    const source = 'https://res.weread.qq.com/books/Images/figure.png?token=fixture';
+    assert.equal(imageSource('', deferred, base), source);
+    assert.equal(imageSource('placeholder.png', deferred, base), source);
+    assert.equal(imageSource(url, deferred, base), url);
+    assert.equal(imageSource('local.png', '#figure', base), 'local.png');
+    assert.equal(imageSource('local.png', 'http://res.weread.qq.com/image.png', base), 'local.png');
+    assert.equal(
+        imageSource('local.png', deferred, 'https://bookexport.invalid/Text/chapter.xhtml'),
+        'local.png',
+    );
+});
+
 test('resource authorization requires the reader and matching extension identity', () => {
     const sender = { id: 'extension', url: 'https://weread.qq.com/web/reader/42', frameId: 0 };
     assert.equal(isReaderSender(sender, 'extension'), true);
