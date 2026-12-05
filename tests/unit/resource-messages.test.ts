@@ -331,7 +331,12 @@ test('concurrent readers wait for shared transfer capacity and preserve their by
     const first = fetchResourceByMessage((message) => handle(message, 'first'), url, 100, signal);
     await started.promise;
     const other = url + '&other=1';
-    const second = fetchResourceByMessage((message) => handle(message, 'second'), other, 100, signal);
+    const second = fetchResourceByMessage(
+        (message) => handle(message, 'second'),
+        other,
+        100,
+        signal,
+    );
     assert.deepEqual(calls, [url]);
     gate.resolve();
     assert.deepEqual(await first, { status: 'downloaded', data: new Uint8Array([1]) });

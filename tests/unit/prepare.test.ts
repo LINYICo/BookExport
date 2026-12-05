@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'bun:test';
 import { createStylesheetCache, discoverResources } from '../../src/epub/prepare.ts';
+import { chapterIndex, type ChapterDocument } from '../../src/epub/document.ts';
 
 test('resource discovery retains used references and deduplicates by kind', () => {
     const base = 'https://weread.qq.com/book/chapter.xhtml';
@@ -47,4 +48,24 @@ test('stylesheet cache shares styles independent of their document base', () => 
     assert.equal(cache.get('body{color:red}', 'x'.repeat(200)), 0);
     cache.set('body{background:url(a.png)}', 'base1', 1);
     assert.equal(cache.get('body{background:url(a.png)}', 'base2'), undefined);
+});
+
+test('chapter indexes retain archive aliases without duplicate targets', () => {
+    const archive = 'https://bookexport.invalid/Text/chapter.xhtml';
+    const canonical = 'https://res.weread.qq.com/chapter.xhtml';
+    const chapter: ChapterDocument = {
+        base: canonical,
+        href: canonical + '#start',
+        archiveHref: archive,
+        title: 'Chapter',
+        markup: '',
+        anchors: new Set(['start']),
+        properties: [],
+        embeddedCss: '',
+        language: undefined,
+    };
+    const duplicate = { ...chapter, href: archive, archiveHref: archive };
+    const index = chapterIndex([chapter, duplicate]);
+    assert.deepEqual(index.get(canonical), [0]);
+    assert.deepEqual(index.get(archive), [0, 1]);
 });

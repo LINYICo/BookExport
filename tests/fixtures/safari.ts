@@ -236,6 +236,46 @@ export async function buildFixture() {
             !responsive.hasAttribute('data-srcset'),
         'Responsive illustrations must retain an approved candidate and remove source sets',
     );
+    const picture = parseChapter(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body><picture><source srcset="https://example.com/blocked.png"/><source data-srcset="https://res.weread.qq.com/figure.png 2x"/><img src="data:image/png;base64,AAAA" alt="Figure"/></picture></body></html>',
+        readerUrl,
+    ).body;
+    check(
+        picture.querySelector('img')?.getAttribute('src') ===
+            'https://res.weread.qq.com/figure.png' && !picture.querySelector('source'),
+        'Picture candidates must be retained before source elements are removed',
+    );
+    const linked = [
+        parseChapter(
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="canonical" href="https://res.weread.qq.com/a.xhtml"/></head><body><a href="second.xhtml#end">Next</a></body></html>',
+            readerUrl,
+            'Text/first.xhtml',
+        ),
+        parseChapter(
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="canonical" href="https://res.weread.qq.com/b.xhtml"/></head><body><p id="end">End</p></body></html>',
+            readerUrl,
+            'Text/second.xhtml',
+        ),
+    ].map((chapter) => ({
+        ...chapter,
+        title: 'Linked chapter',
+        markup: serializer.serializeToString(chapter.body),
+        anchors: new Set(Array.from(chapter.body.querySelectorAll('[id]'), (node) => node.id)),
+    }));
+    const linkedChapter = prepareChapter({
+        parser: new DOMParser(),
+        serializer,
+        chapter: linked[0]!,
+        index: 0,
+        chapters: linked,
+        documents: chapterIndex(linked),
+        resolve,
+        use: () => {},
+    });
+    check(
+        linkedChapter.source.includes('href="chapter_0002.xhtml#end"'),
+        'Archive links must resolve even when canonical URLs differ',
+    );
     const png = Uint8Array.fromBase64(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
     );

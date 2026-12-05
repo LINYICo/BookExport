@@ -62,6 +62,9 @@ export function parseChapter(
     const catalogURL = /^(?:https:\/\/|\/\/)/i.test(catalog)
         ? httpsURL(catalog, readerUrl)
         : undefined;
+    const archiveHref =
+        httpsURL(catalogFile ?? '', archiveBase)?.href ??
+        (!catalogURL ? httpsURL(catalog, archiveBase)?.href : undefined);
     const href =
         catalogURL ??
         httpsURL(canonical ?? '', readerUrl) ??
@@ -93,21 +96,37 @@ export function parseChapter(
     }
     docBody
         .querySelectorAll(
-            'script, iframe, frame, object, embed, link, base, meta, form, audio, video, source, style, foreignObject, animate, animateMotion, animateTransform, set, discard, template',
+            'script, iframe, frame, object, embed, link, base, meta, form, audio, video, style, foreignObject, animate, animateMotion, animateTransform, set, discard, template',
         )
         .forEach((element) => element.remove());
     for (const element of docBody.querySelectorAll('*')) {
         const html = element.namespaceURI === docBody.namespaceURI;
+        if (element.localName === 'source') continue;
         if (html && element.localName === 'title') {
             element.remove();
             continue;
         }
         if (html && element.localName === 'img') {
+            const sets = [
+                element.getAttribute('data-srcset') ?? '',
+                element.getAttribute('srcset') ?? '',
+            ];
+            const picture = element.parentElement;
+            if (picture?.localName === 'picture' && picture.namespaceURI === docBody.namespaceURI) {
+                for (const candidate of picture.children) {
+                    if (candidate === element) break;
+                    if (candidate.localName === 'source')
+                        sets.push(
+                            candidate.getAttribute('data-srcset') ?? '',
+                            candidate.getAttribute('srcset') ?? '',
+                        );
+                }
+            }
             const source = imageSource(
                 element.getAttribute('src') ?? '',
                 element.getAttribute('data-src') ?? '',
                 base.href,
-                [element.getAttribute('data-srcset') ?? '', element.getAttribute('srcset') ?? ''],
+                sets,
             );
             if (source) element.setAttribute('src', source);
             element.removeAttribute('active');
@@ -135,6 +154,7 @@ export function parseChapter(
         const anchorName = element.localName === 'a' && element.getAttribute('name');
         if (anchorName && !element.id) element.id = anchorName;
     }
+    docBody.querySelectorAll('source').forEach((element) => element.remove());
     const properties = [
         ...(docBody.querySelector('svg') ? ['svg' as const] : []),
         ...(docBody.querySelector('math') ? ['mathml' as const] : []),
@@ -143,6 +163,7 @@ export function parseChapter(
         body: docBody,
         base: base.href,
         href: href?.href,
+        archiveHref,
         properties,
         embeddedCss,
         language: languageTag(
@@ -225,12 +246,14 @@ export function chapterResources(
 export function chapterIndex(chapters: ChapterDocument[]) {
     const documents = new Map<string, number[]>();
     for (const [index, chapter] of chapters.entries()) {
-        if (!chapter.href) continue;
-        const url = new URL(chapter.href);
-        url.hash = '';
-        const entries = documents.get(url.href);
-        if (entries) entries.push(index);
-        else documents.set(url.href, [index]);
+        for (const href of [chapter.href, chapter.archiveHref]) {
+            if (!href) continue;
+            const url = new URL(href);
+            url.hash = '';
+            const entries = documents.get(url.href);
+            if (!entries) documents.set(url.href, [index]);
+            else if (entries.at(-1) !== index) entries.push(index);
+        }
     }
     return documents;
 }
@@ -244,7 +267,7 @@ export function rewriteChapterLinks(
     const chapter = chapters[index];
     if (!chapter) return;
     for (const anchor of body.querySelectorAll('a[href]')) {
-        const href = anchor.getAttribute('href') ?? '';
+        const href = anchor.getAttribute('href')?.trim() ?? '';
         const url = httpsURL(href, chapter.base);
         if (!url) {
             anchor.removeAttribute('href');
@@ -259,7 +282,13 @@ export function rewriteChapterLinks(
         } catch {
             fragment = '';
         }
-        const candidates = documents.get(url.href) ?? [];
+        const archive =
+            chapter.archiveHref && !/^(?:https:\/\/|\/\/)/i.test(href)
+                ? httpsURL(href, chapter.archiveHref)
+                : undefined;
+        if (archive) archive.hash = '';
+        const candidates =
+            documents.get(url.href) ?? (archive && documents.get(archive.href)) ?? [];
         const target = href.startsWith('#')
             ? index
             : (candidates.find((candidate) => chapters[candidate]?.href === fullHref) ??
