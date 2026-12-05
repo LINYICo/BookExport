@@ -25,3 +25,39 @@ test('transfer budget rejects invalid reservations', () => {
     assert.throws(() => createTransferBudget(-1), RangeError);
     assert.throws(() => createTransferBudget(1024, 0), RangeError);
 });
+
+test('waiting reservations resume in arrival order without exceeding the budget', async () => {
+    const budget = createTransferBudget(transferOverhead + 20, 2);
+    const signal = new AbortController().signal;
+    const release = await budget.acquire(10, signal);
+    assert.ok(release);
+    const first = budget.acquire(10, signal);
+    const second = budget.acquire(1, signal);
+    assert.equal(budget.reserve(1), undefined);
+    release();
+    const next = await first;
+    assert.ok(next);
+    assert.equal(budget.reserve(1), undefined);
+    next();
+    const last = await second;
+    assert.ok(last);
+    last();
+    assert.equal(await budget.acquire(11, signal), undefined);
+});
+
+test('cancelling a blocked reservation allows the next request to proceed', async () => {
+    const budget = createTransferBudget(2 * transferOverhead + 20, 2);
+    const signal = new AbortController().signal;
+    const release = await budget.acquire(8, signal);
+    assert.ok(release);
+    const controller = new AbortController();
+    const blocked = budget.acquire(10, controller.signal);
+    const next = budget.acquire(2, signal);
+    assert.equal(await budget.acquire(1, signal), undefined);
+    controller.abort();
+    await assert.rejects(blocked, { name: 'AbortError' });
+    const last = await next;
+    assert.ok(last);
+    last();
+    release();
+});

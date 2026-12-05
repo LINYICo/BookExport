@@ -18,7 +18,7 @@ export const resourceMessage = 'book-resource-message';
 
 type Session = {
     owner: string;
-    release: () => void;
+    release?: () => void;
     controller: AbortController;
     timer: ReturnType<typeof setTimeout>;
     data?: Uint8Array<ArrayBuffer>;
@@ -39,7 +39,10 @@ export function createResourceMessages(
             session.controller.abort();
             delete session.data;
         }
-        if (!session.fetching) session.release();
+        if (!session.fetching) {
+            session.release?.();
+            delete session.release;
+        }
     }
 
     function next(id: string, session: Session, data: Uint8Array<ArrayBuffer>) {
@@ -64,12 +67,9 @@ export function createResourceMessages(
         if (action === 'start') {
             const request = resourceRequest(message);
             if (!request || existing) return { status: 'policy' };
-            const release = budget.reserve(request.limit);
-            if (!release) return { status: 'limit' };
             const controller = new AbortController();
             const session: Session = {
                 owner,
-                release,
                 controller,
                 timer: setTimeout(() => close(id, session), sessionTimeout),
                 offset: 0,
@@ -77,6 +77,10 @@ export function createResourceMessages(
             };
             sessions.set(id, session);
             try {
+                const release = await budget.acquire(request.limit, controller.signal);
+                if (!release) return { status: 'limit' };
+                session.release = release;
+                controller.signal.throwIfAborted();
                 const response = await fetchAsset(request.url, request.limit, controller.signal);
                 if (controller.signal.aborted) return { status: 'cancelled' };
                 if (response.status !== 'downloaded') return response;
@@ -86,8 +90,9 @@ export function createResourceMessages(
                 session.data = data;
                 return { status: 'downloaded', size: data.length, ...next(id, session, data) };
             } catch {
+                const status = controller.signal.aborted ? 'cancelled' : 'unavailable';
                 close(id, session);
-                return { status: 'unavailable' };
+                return { status };
             } finally {
                 session.fetching = false;
                 if (!session.data) close(id, session);

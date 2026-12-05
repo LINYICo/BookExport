@@ -29,6 +29,7 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Fixes
 
+- Wait for shared transfer capacity instead of dropping resources during concurrent exports.
 - Reject fragment-only resource references without requesting chapter documents.
 - Restore lazy DOM initialization for reader failures.
 - Preserve approved responsive illustration URLs when the original image source is unavailable.

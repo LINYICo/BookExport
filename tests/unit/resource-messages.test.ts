@@ -238,6 +238,7 @@ test('resource messages time out and cancel a stalled fetch', async () => {
             100,
             new AbortController().signal,
         );
+        await Promise.resolve();
         jest.advanceTimersByTime(transferTimeout);
         assert.deepEqual(await result, { status: 'timeout' });
         assert.equal(backgroundSignal?.aborted, true);
@@ -311,4 +312,54 @@ test('small and empty resources finish in one message and release the reservatio
         assert.ok(release);
         release();
     }
+});
+
+test('concurrent readers wait for shared transfer capacity and preserve their bytes', async () => {
+    const budget = createTransferBudget(transferOverhead + 200, 1);
+    const gate = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const calls: string[] = [];
+    const handle = createResourceMessages(async (address) => {
+        calls.push(address);
+        if (calls.length === 1) {
+            started.resolve();
+            await gate.promise;
+        }
+        return { status: 'downloaded', data: new Uint8Array([calls.length]) };
+    }, budget);
+    const signal = new AbortController().signal;
+    const first = fetchResourceByMessage((message) => handle(message, 'first'), url, 100, signal);
+    await started.promise;
+    const other = url + '&other=1';
+    const second = fetchResourceByMessage((message) => handle(message, 'second'), other, 100, signal);
+    assert.deepEqual(calls, [url]);
+    gate.resolve();
+    assert.deepEqual(await first, { status: 'downloaded', data: new Uint8Array([1]) });
+    assert.deepEqual(await second, { status: 'downloaded', data: new Uint8Array([2]) });
+    assert.deepEqual(calls, [url, other]);
+});
+
+test('cancelled waiting readers never issue a resource fetch', async () => {
+    const budget = createTransferBudget(transferOverhead + 200, 1);
+    const release = budget.reserve(100);
+    assert.ok(release);
+    let calls = 0;
+    const handle = createResourceMessages(async () => {
+        calls++;
+        return { status: 'unavailable' };
+    }, budget);
+    const controller = new AbortController();
+    const task = fetchResourceByMessage(
+        (message) => handle(message, 'reader'),
+        url,
+        100,
+        controller.signal,
+    );
+    controller.abort();
+    await assert.rejects(task, { name: 'AbortError' });
+    release();
+    assert.equal(calls, 0);
+    const next = budget.reserve(100);
+    assert.ok(next);
+    next();
 });
