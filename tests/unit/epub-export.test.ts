@@ -162,7 +162,7 @@ test('buildContentParams sets st to 1 for CSS shards', () => {
     assert.equal(params.st, 1);
 });
 
-test('checkedBody verifies checksums and treats short responses as empty', () => {
+test('checkedBody verifies checksums and rejects truncated shards', () => {
     const body = 'hello-shard-body';
     const prefix = md5Hex(body).toUpperCase();
     assert.equal(checkedBody(prefix + body), body);
@@ -170,8 +170,9 @@ test('checkedBody verifies checksums and treats short responses as empty', () =>
     const badPrefix = prefix.slice(0, 31) + (prefix.endsWith('0') ? '1' : '0');
     assert.throws(() => checkedBody(badPrefix + body), /MD5 mismatch/);
 
-    assert.equal(checkedBody('short'), '');
-    assert.equal(checkedBody('x'.repeat(32)), '');
+    assert.equal(checkedBody(''), '');
+    assert.throws(() => checkedBody('short'), /MD5 mismatch/);
+    assert.throws(() => checkedBody('x'.repeat(32)), /MD5 mismatch/);
 });
 
 test('decodePayload decodes the base64url reference payload with UTF-8 text', () => {
@@ -195,6 +196,7 @@ test('decodeContentShards joins three shards before decoding', () => {
 test('prefix-only shards decode to an empty string', () => {
     const empty = md5Hex('').toUpperCase();
     assert.equal(decodeContentShards(empty, empty, empty), '');
+    assert.throws(() => decodeContentShards(empty, '', empty), /Missing chapter shard/);
 });
 
 test('parseReaderState extracts book metadata and psvts', () => {
@@ -997,4 +999,56 @@ test('EPUB packaging releases owned inputs while retaining the complete archive'
     assert.equal(assets[0]!.data.length, 0);
     assert.equal(chapters[0]!.source, '');
     assert.equal(stylesheets[0], '');
+});
+
+test('chapter selection retains file-backed parents without word counts', () => {
+    const chapters = selectExportableChapters([
+        { chapterUid: 1, title: 'Illustrated opening', file: 'Text/first.xhtml', wordCount: 0 },
+        { chapterUid: 2, title: 'Text', parentChapterUid: '1' },
+    ]);
+    assert.deepEqual(chapters.map(({ chapterUid }) => chapterUid), [1, 2]);
+    assert.equal(chapters[1]?.parentChapterUid, '1');
+});
+
+test('reader decoding preserves UTF-8 characters split across response chunks', async () => {
+    const source =
+        '<script>window.__INITIAL_STATE__ = {"reader":{"bookInfo":{"bookId":"42","title":"中文📖"},"psvts":"token"}};(function(){});</script>';
+    const bytes = new TextEncoder().encode(source);
+    mockFetch(async () =>
+        new Response(
+            new ReadableStream({
+                start(controller) {
+                    for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+                    controller.close();
+                },
+            }),
+        ),
+    );
+    const client = createWeReadClient(new AbortController().signal, 1000, [], () => 0);
+    assert.equal((await client.reader('https://weread.qq.com/web/reader/42')).title, '中文📖');
+});
+
+test('an empty chapter response is retried before downloading later shards', async () => {
+    const calls: string[] = [];
+    let first = true;
+    mockFetch(async (path) => {
+        calls.push(path);
+        if (path.endsWith('/renewal')) return new Response('{"succ":1}');
+        if (first) {
+            first = false;
+            return new Response('');
+        }
+        const index = path.endsWith('/e_0') ? 0 : path.endsWith('/e_1') ? 1 : 2;
+        return new Response(GOLDEN_SHARDS[index]);
+    });
+    const client = createWeReadClient(new AbortController().signal, 1000, [0], () => 0);
+    const book = { bookId: '42', title: 'Fixture', author: '', psvts: 'token' };
+    assert.equal(await client.chapter(book, { chapterUid: 1 }), GOLDEN_DECODED);
+    assert.deepEqual(calls, [
+        '/web/book/chapter/e_0',
+        '/web/login/renewal',
+        '/web/book/chapter/e_0',
+        '/web/book/chapter/e_1',
+        '/web/book/chapter/e_3',
+    ]);
 });

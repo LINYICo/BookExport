@@ -124,6 +124,7 @@ export function createEbookExport({
                 stylesheet: number | undefined;
                 resources: boolean;
             })[] = [];
+            let parser: DOMParser | undefined;
             let serializer: XMLSerializer | undefined;
             const parentIndices = new Map(
                 catalog.map((chapter, index) => [String(Number(chapter.chapterUid)), index]),
@@ -138,17 +139,21 @@ export function createEbookExport({
             const resourceStyles = new Set<number>();
             const stylesheetCache = createStylesheetCache();
             total = catalog.length;
+            let nextChapterAt = 0;
             update({ stage: 'chapters', message: 'Downloading chapters' });
             for (const chapter of catalog) {
                 signal.throwIfAborted();
-                if (done > 0) await wait(chapterDelayMs(), signal);
+                const delay = nextChapterAt - performance.now();
+                if (delay > 0) await wait(delay, signal);
                 const source = await client.chapter(book, chapter);
+                parser ??= new DOMParser();
                 serializer ??= new XMLSerializer();
                 const { body, ...parsed } = parseChapter(
                     source,
                     readerUrl,
                     chapter.href,
                     chapter.file,
+                    parser,
                 );
                 if (
                     Number(chapter.wordCount) > 0 &&
@@ -179,7 +184,13 @@ export function createEbookExport({
                 current.resources = references.length > 0;
                 const [, style] = await Promise.all([
                     queue.add(references, parsed.base),
-                    wait(shardDelayMs(), signal).then(() => client.css(book, chapter)),
+                    wait(shardDelayMs(), signal)
+                        .then(() => client.css(book, chapter))
+                        .then((style) => {
+                            if (chapters.length < total)
+                                nextChapterAt = performance.now() + chapterDelayMs();
+                            return style;
+                        }),
                 ]);
                 let index =
                     style.status === 'ok' ? stylesheetCache.get(style.css, parsed.base) : undefined;
@@ -223,12 +234,12 @@ export function createEbookExport({
             await queue.drain();
             signal.throwIfAborted();
 
-            const parser = new DOMParser();
+            const outputParser = parser!;
             await queue.recoverBudget(async (resolve, use) => {
                 for (const [index, bodyChapter] of chapters.entries()) {
                     if (!bodyChapter.resources) continue;
                     signal.throwIfAborted();
-                    const body = readChapterBody(parser, bodyChapter);
+                    const body = readChapterBody(outputParser, bodyChapter);
                     chapterResources(
                         body,
                         bodyChapter.embeddedCss,
@@ -253,7 +264,7 @@ export function createEbookExport({
             for (const [index, chapter] of chapters.entries()) {
                 signal.throwIfAborted();
                 const prepared = prepareChapter({
-                    parser,
+                    parser: outputParser,
                     serializer: outputSerializer,
                     chapter,
                     index,

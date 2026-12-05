@@ -71,11 +71,9 @@ export function createAssetQueue(
             return;
         }
         while (active.size < concurrency && pending.length) {
-            const free = budget - retained - reserved;
-            const limit = allowance(free);
+            const limit = allowance(budget - retained - reserved);
             if (limit < maxResource && reserved > 0) return;
-            const job = pending.shift();
-            if (!job) return;
+            const job = pending.shift()!;
             if (limit <= 0) {
                 job.status = 'limit';
                 if (allowance(budget) > 0) job.limitedAt = 0;
@@ -189,8 +187,7 @@ export function createAssetQueue(
     }
 
     function lookup(value: string, base: string) {
-        const url = resourceURL(value, base);
-        return url ? jobs.get(url) : undefined;
+        return jobs.get(value) ?? jobs.get(resourceURL(value, base) ?? '');
     }
 
     function path(value: string, base: string, kind?: ResourceKind) {
@@ -218,8 +215,6 @@ export function createAssetQueue(
             unavailable,
             omitted,
             rateLimited,
-            permissionDenied: failures.permission ?? 0,
-            redirected: failures.redirect ?? 0,
             failures,
         };
     }

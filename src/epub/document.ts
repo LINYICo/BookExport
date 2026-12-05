@@ -17,6 +17,7 @@ export function parseChapter(
     readerUrl: string,
     catalogHref?: string,
     catalogFile?: string,
+    parser = new DOMParser(),
 ) {
     const clean = validXmlText(source);
     const template = document.createElement('template');
@@ -29,7 +30,7 @@ export function parseChapter(
     const externalXml = /<\?xml-stylesheet\b|<!DOCTYPE[^>]*(?:\bSYSTEM\b|\bPUBLIC\b|\[)/i;
     const xml = externalXml.test(xmlSource)
         ? undefined
-        : new DOMParser().parseFromString(xmlSource, 'application/xhtml+xml');
+        : parser.parseFromString(xmlSource, 'application/xhtml+xml');
     const xmlBody = xml?.querySelector('parsererror') ? undefined : xml?.querySelector('body');
 
     let root: Element;
@@ -62,14 +63,9 @@ export function parseChapter(
     const catalogURL = /^(?:https:\/\/|\/\/)/i.test(catalog)
         ? httpsURL(catalog, readerUrl)
         : undefined;
-    const archiveHref =
-        httpsURL(catalogFile ?? '', archiveBase)?.href ??
-        (!catalogURL ? httpsURL(catalog, archiveBase)?.href : undefined);
-    const href =
-        catalogURL ??
-        httpsURL(canonical ?? '', readerUrl) ??
-        httpsURL(catalog, archiveBase) ??
-        httpsURL(catalogFile ?? '', archiveBase);
+    const catalogPath = catalogURL ? undefined : httpsURL(catalog, archiveBase);
+    const filePath = httpsURL(catalogFile ?? '', archiveBase);
+    const href = catalogURL ?? httpsURL(canonical ?? '', readerUrl) ?? catalogPath ?? filePath;
     const documentUrl = href ?? new URL(readerUrl);
     const htmlBase = httpsURL(
         root.querySelector('base[href]')?.getAttribute('href') ?? '',
@@ -88,11 +84,7 @@ export function parseChapter(
             docBody.dir = direction;
         const language = languageTag(body.getAttribute('lang') ?? body.getAttribute('xml:lang'));
         if (language) docBody.lang = language;
-        if (body.ownerDocument === inert) {
-            while (body.firstChild) docBody.append(body.firstChild);
-        } else {
-            for (const node of body.childNodes) docBody.append(inert.importNode(node, true));
-        }
+        while (body.firstChild) docBody.append(body.firstChild);
     }
     docBody
         .querySelectorAll(
@@ -131,6 +123,7 @@ export function parseChapter(
             if (source) element.setAttribute('src', source);
             element.removeAttribute('active');
         }
+        const linked = element.localName === 'a' || element.localName === 'image';
         for (const attribute of Array.from(element.attributes)) {
             const { name, value, namespaceURI, localName } = attribute;
             if (name.toLowerCase().startsWith('on') || removedAttributes.has(name)) {
@@ -141,8 +134,8 @@ export function parseChapter(
             if (name === 'href' || xlink) {
                 const permitted =
                     value.startsWith('#') ||
-                    (['a', 'image'].includes(element.localName) && httpsURL(value, base.href));
-                if (!permitted || (xlink && ['a', 'image'].includes(element.localName))) {
+                    (linked && httpsURL(value, base.href));
+                if (!permitted || (xlink && linked)) {
                     element.removeAttributeNode(attribute);
                     if (permitted && !element.hasAttribute('href'))
                         element.setAttribute('href', value);
@@ -163,7 +156,7 @@ export function parseChapter(
         body: docBody,
         base: base.href,
         href: href?.href,
-        archiveHref,
+        archiveHref: (filePath ?? catalogPath)?.href,
         properties,
         embeddedCss,
         language: languageTag(
@@ -198,24 +191,20 @@ export function chapterResources(
             image.setAttribute(attribute, href);
             use(href);
             if (html && !image.hasAttribute('alt')) image.setAttribute('alt', '');
-        } else if (html) {
-            const alt = image.getAttribute('alt');
-            const label = alt ? '[Illustration: ' + alt + ']' : '[Image]';
-            if (!image.id) image.replaceWith(label);
-            else {
-                const placeholder = body.ownerDocument.createElementNS(
-                    'http://www.w3.org/1999/xhtml',
-                    'span',
-                );
-                placeholder.id = image.id;
-                placeholder.textContent = label;
-                image.replaceWith(placeholder);
-            }
-        } else if (image.id) {
-            const placeholder = body.ownerDocument.createElementNS(image.namespaceURI, 'g');
+            continue;
+        }
+        const alt = image.getAttribute('alt');
+        const label = html ? (alt ? '[Illustration: ' + alt + ']' : '[Image]') : '';
+        if (image.id) {
+            const placeholder = body.ownerDocument.createElementNS(
+                html ? body.namespaceURI : image.namespaceURI,
+                html ? 'span' : 'g',
+            );
             placeholder.id = image.id;
+            placeholder.textContent = label;
             image.replaceWith(placeholder);
-        } else image.remove();
+        } else if (html) image.replaceWith(label);
+        else image.remove();
     }
 
     const styled = body.hasAttribute('style')
@@ -282,13 +271,15 @@ export function rewriteChapterLinks(
         } catch {
             fragment = '';
         }
-        const archive =
-            chapter.archiveHref && !/^(?:https:\/\/|\/\/)/i.test(href)
-                ? httpsURL(href, chapter.archiveHref)
-                : undefined;
-        if (archive) archive.hash = '';
-        const candidates =
-            documents.get(url.href) ?? (archive && documents.get(archive.href)) ?? [];
+        let candidates = documents.get(url.href);
+        if (!candidates && chapter.archiveHref && !/^(?:https:\/\/|\/\/)/i.test(href)) {
+            const archive = httpsURL(href, chapter.archiveHref);
+            if (archive) {
+                archive.hash = '';
+                candidates = documents.get(archive.href);
+            }
+        }
+        candidates ??= [];
         const target = href.startsWith('#')
             ? index
             : (candidates.find((candidate) => chapters[candidate]?.href === fullHref) ??

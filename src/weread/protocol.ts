@@ -156,12 +156,12 @@ export function buildContentParams({
 }
 
 export function checkedBody(responseText: string) {
-    if (responseText.length <= 32) return '';
+    if (!responseText) return '';
     const expected = responseText.slice(0, 32);
     const body = responseText.slice(32);
     const actual = md5Hex(body).toUpperCase();
     if (actual !== expected) {
-        throw new Error('Shard MD5 mismatch: expected=' + expected + ', actual=' + actual);
+        throw new Error('Shard MD5 mismatch');
     }
     return body;
 }
@@ -226,6 +226,7 @@ export function decodePayload(encodedPayload: string) {
 }
 
 export function decodeContentShards(e0: string, e1: string, e3: string) {
+    if (!e0 || !e1 || !e3) throw new Error('Missing chapter shard');
     return decodePayload(checkedBody(e0) + checkedBody(e1) + checkedBody(e3));
 }
 

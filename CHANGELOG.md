@@ -10,6 +10,9 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Optimizations
 
+- Reuse chapter parsers, move detached chapter nodes without deep copies, and decode reader response chunks directly.
+- Overlap the chapter pacing interval with local stylesheet and resource processing.
+- Reuse canonical resource and chapter lookups and remove redundant diagnostics.
 - Avoid constructing separate Blob objects for small ZIP entries while preserving bounded compression.
 - Refresh the reader session periodically and regenerate signed requests after renewal.
 - Include the first resource chunk in the initial reply and release completed sessions immediately.
@@ -29,6 +32,7 @@ Dates use Asia/Shanghai. Version 0.1.0 has a Git tag rather than a GitHub Releas
 
 ### Fixes
 
+- Preserve file-backed parent chapters, retry missing chapter shards, and reject invalid checksums.
 - Preserve responsive picture sources and resolve archive chapter links alongside canonical URLs.
 - Wait for shared transfer capacity instead of dropping resources during concurrent exports.
 - Reject fragment-only resource references without requesting chapter documents.

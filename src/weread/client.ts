@@ -1,4 +1,4 @@
-import { ByteLimitError, readBounded, wait } from '../io.ts';
+import { ByteLimitError, readBoundedParts, wait } from '../io.ts';
 import { languageTag } from '../text.ts';
 import { buildContentParams, decodeContentShards, decodeStyleShard } from './protocol.ts';
 
@@ -130,14 +130,16 @@ export function selectExportableChapters(chapters: Chapter[]) {
     const parents = new Set(
         Array.from(entries.values(), ({ parentChapterUid }) => chapterId(parentChapterUid)),
     );
-    const sections = new Set(
-        [...entries]
-            .filter(
-                ([id, chapter]) =>
-                    parents.has(id) && !chapter.href?.trim() && !(Number(chapter.wordCount) > 0),
-            )
-            .map(([id]) => id),
-    );
+    const sections = new Set<number>();
+    for (const [id, chapter] of entries) {
+        if (
+            parents.has(id) &&
+            !chapter.href?.trim() &&
+            !chapter.file &&
+            !(Number(chapter.wordCount) > 0)
+        )
+            sections.add(id);
+    }
     const result: Chapter[] = [];
     for (const [id, chapter] of entries) {
         if (sections.has(id)) continue;
@@ -229,7 +231,10 @@ export function createWeReadClient(
                 }
                 throw new ExportError('WeRead request failed with HTTP ' + response.status + '.');
             }
-            return decoder.decode(await readBounded(response, 16 * 1024 * 1024, requestSignal));
+            const { chunks } = await readBoundedParts(response, 16 * 1024 * 1024, requestSignal);
+            return chunks
+                .map((chunk, index) => decoder.decode(chunk, { stream: index < chunks.length - 1 }))
+                .join('');
         } catch (error) {
             signal.throwIfAborted();
             if (error instanceof ByteLimitError)
@@ -294,7 +299,9 @@ export function createWeReadClient(
                 await refresh(book);
             }
             try {
-                return await shard(path, params(book, chapter));
+                const text = await shard(path, params(book, chapter));
+                if (!text) throw new ShardError('returned an empty response', 'empty');
+                return text;
             } catch (error) {
                 if (!(error instanceof ShardError)) throw error;
                 failure = error;
